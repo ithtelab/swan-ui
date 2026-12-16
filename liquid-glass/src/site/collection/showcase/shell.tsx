@@ -211,6 +211,7 @@ export function ProjectDetail({ id, locale }: Props) {
   const [notice, setNotice] = useState('')
   const [manualLink, setManualLink] = useState(false)
   const linkButton = useRef<HTMLButtonElement>(null)
+  const linkField = useRef<HTMLTextAreaElement>(null)
   const linkCopied = notice === copy.linkCopied
   const html = useMemo(() => projectHtml(id, locale), [id, locale])
   useEffect(() => {
@@ -232,7 +233,10 @@ export function ProjectDetail({ id, locale }: Props) {
       setNotice(copy.linkCopied)
     } catch {
       setNotice('')
+      // autoFocus handles the first mount. A retry reuses the same field.
       setManualLink(true)
+      linkField.current?.focus()
+      linkField.current?.select()
     }
   }
   async function copyHtml() {
@@ -282,7 +286,7 @@ export function ProjectDetail({ id, locale }: Props) {
       {manualLink && <label className="show-manual-link">
         {copy.manualLink}
         <textarea
-          className="show-link-url" dir="ltr" rows={2} value={url} readOnly autoFocus
+          ref={linkField} className="show-link-url" dir="ltr" rows={2} value={url} readOnly autoFocus
           onFocus={event => event.currentTarget.select()}
           onClick={event => event.currentTarget.select()}
           onKeyDown={event => {
