@@ -46,8 +46,14 @@ test('an older completion cannot overwrite the latest failure or start a late fa
   const page = createPageCopy(status => states.push(status))
   const pending = Promise.withResolvers()
   let writes = 0
-  const old = page.copy(markdown(), { writeText: () => pending.promise })
-  await Promise.resolve()
+  const started = Promise.withResolvers()
+  const old = page.copy(markdown(), {
+    writeText() {
+      started.resolve()
+      return pending.promise
+    },
+  })
+  await started.promise
   await page.copy(markdown(), { writeText: denied })
   pending.resolve()
   await old
@@ -86,6 +92,13 @@ test('a pending Markdown blob is handed off synchronously, with a plain-text fal
   await page.copy(markdown(), { ...clipboard, write: denied })
   assert.deepEqual(plain, ['# Button'])
   assert.equal(states.at(-1), 'copied')
+  const attempts = []
+  await page.copy(markdown(), {
+    write() { attempts.push('write'); return denied() },
+    writeText() { attempts.push('writeText'); return denied() },
+  })
+  assert.deepEqual(attempts, ['write', 'writeText'])
+  assert.equal(states.at(-1), 'copyFailed')
   await page.copy(Promise.reject(new Error('404')), clipboard)
   assert.equal(states.at(-1), 'markdownFailed')
   assert.deepEqual(plain, ['# Button'])
