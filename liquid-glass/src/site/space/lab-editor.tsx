@@ -7,6 +7,7 @@ import { Dialog } from './preview'
 import { Icon } from './controls'
 import { labWords } from './lab-words'
 import { words } from './words'
+import { writing } from './writing'
 import { FileTab, ProjectDownloads } from './lab-view'
 import { ExpandButton } from './lab-fullscreen'
 import { readZip, zipLimit } from './lab-zip'
@@ -32,7 +33,9 @@ const guide={
 } as const
 
 export function LabEditor({code,html,sample,locale,issue,disabled,error,work,update,savedCode,expand}:Props){
-  const t=words(locale),l=labWords(locale)
+  const t=words(locale)
+  const l=useMemo(()=>labWords(locale),[locale])
+  const w=useMemo(()=>writing(locale),[locale])
   const project=useMemo(()=>!html&&readProject(code)||null,[code,html])
   const files=project?.files
   const baseline=useMemo(()=>savedCode===undefined?undefined:readProject(savedCode)??singleProject(savedCode),[savedCode])
@@ -276,7 +279,7 @@ export function LabEditor({code,html,sample,locale,issue,disabled,error,work,upd
         <button type="button" aria-keyshortcuts="Control+g Meta+g" title={l.jumpLine} onClick={()=>destination(String(line))}>{l.location} {line}</button>
         {project&&<span className="wl-entry"><Icon name="play" size={12}/>{l.entryLabel}<bdi>{entry}</bdi></span>}
         <span className="wl-count">{count.toLocaleString(locale)} / {limit.toLocaleString(locale)}</span>
-        <button type="button" ref={helpButton} className="wl-info" aria-expanded={help} aria-controls="wl-help"
+        <button type="button" ref={helpButton} className="wl-info" aria-expanded={help} aria-controls={help?'wl-help':undefined}
           aria-label={guide[locale][1]} data-swan-hint={guide[locale][1]} onClick={()=>showHelp(!help)}
           onKeyDown={e=>{if(help&&e.key==='Escape'){e.preventDefault();closeHelp()}}}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
@@ -290,13 +293,13 @@ export function LabEditor({code,html,sample,locale,issue,disabled,error,work,upd
     {error&&<small className="uc-error" role="alert">{error}
       <button type="button" className="we-add" onClick={()=>update(code,'run')}>{l.run} →</button>
     </small>}
-    <section hidden={!help} id="wl-help" className="wl-help" tabIndex={0} aria-label={guide[locale][1]}
+    {help&&<section id="wl-help" className="wl-help" tabIndex={0} aria-label={guide[locale][1]}
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();closeHelp()}}}>
-      <ol role="list">
+      {html&&code.trim()?<p>{w.htmlHelp}</p>:<ol role="list">
         <li><strong>{l.pickFiles}</strong>{l.pickHelp}</li>
-        <li><strong>{l.checkEntry}</strong>{l.entryHelp}</li>
+        <li><strong>{l.checkEntry}</strong>{l.entryHelp.replace('{react}',orbit.entry)}</li>
         <li><strong>{l.seePreview}</strong>{l.previewHelp}</li>
-      </ol>
+      </ol>}
       <div>
         <span>{l.importLimits
           .replace('{single}',singleLimit.toLocaleString(locale))
@@ -304,7 +307,7 @@ export function LabEditor({code,html,sample,locale,issue,disabled,error,work,upd
           .replace('{chars}',sourceLimit.toLocaleString(locale))}</span>
         <button type="button" onClick={closeHelp}>{t.close}<Icon name="close" size={14}/></button>
       </div>
-    </section>
+    </section>}
     {jump!==undefined&&<Dialog title={l.jumpLine} onClose={()=>destination(undefined)}>
       <label>{l.location} · 1–{lines}
         <input type="number" inputMode="numeric" min={1} max={lines} value={jump} autoFocus

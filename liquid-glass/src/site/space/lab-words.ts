@@ -47,11 +47,11 @@ const terms={
   ],
   checkEntry:['检查入口','Check the entry file','진입점 확인','入口を確認する','Giriş dosyasını kontrol et'],
   entryHelp:[
-    '导入后检查代码区底部的「入口」。章节进度条示例应显示 index.tsx。要更换入口，选中 HTML 或脚本标签页，点「设为入口」。',
-    'Check Entry below the code. The chapter scrubber starts at index.tsx. To change it, select an HTML or script tab and choose Set as entry.',
-    '코드 아래의 진입점을 확인하세요. 챕터 탐색 예제는 index.tsx에서 시작합니다. 바꾸려면 HTML이나 스크립트 탭을 선택하고 진입점 설정을 누르세요.',
-    'コード下部の「入口」を確認します。チャプター移動の例は index.tsx から始まります。変更するには HTML またはスクリプトのタブを選び、「入口に設定」を押します。',
-    'Kodun altındaki giriş dosyasını kontrol et. Bölüm çubuğu örneği index.tsx ile başlar. Değiştirmek için HTML veya betik sekmesini seçip “Giriş yap” düğmesine bas.',
+    '检查代码下方的「入口」。内置 React 示例用 {react}，仓库里的章节进度条示例用 index.tsx。切换时选中 HTML 或脚本标签页，点「设为入口」。',
+    'Check Entry below the code. The built-in React example uses {react}. The chapter scrubber in the repository uses index.tsx. To switch, select an HTML or script tab and choose Set as entry.',
+    '코드 아래에서 진입점을 확인하세요. 내장 React 예제는 {react}, 저장소의 챕터 탐색 예제는 index.tsx를 사용합니다. 바꾸려면 HTML이나 스크립트 탭을 선택하고 진입점 설정을 누르세요.',
+    'コード下の「入口」を確認します。内蔵の React サンプルは {react}、リポジトリのチャプター移動の例は index.tsx です。変更するには HTML またはスクリプトのタブを選び、「入口に設定」を押します。',
+    'Kodun altındaki giriş dosyasını kontrol et. Yerleşik React örneği {react}, depodaki bölüm çubuğu örneği index.tsx kullanır. Değiştirmek için HTML veya betik sekmesini seçip “Giriş yap” düğmesine bas.',
   ],
   seePreview:['查看自动预览','Check the live preview','자동 미리보기 확인','自動プレビューを見る','Canlı önizlemeyi kontrol et'],
   previewHelp:[

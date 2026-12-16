@@ -20,6 +20,7 @@ const words = {
   code: ["源码与封面","Code & cover","코드와 표지","コードと表紙","Kod ve kapak"],
   link: ["站外链接","Link","외부 링크","外部リンク","Dış bağlantı"],
   linkHelp: ["保留原站入口。请使用你有权展示的封面，勿上传第三方付费源码。","Link to the original. Use an authorized cover and keep paid material private.","출처 링크와 허가받은 표지만 공유하세요.","元サイトへのリンクと掲載可能な表紙のみご利用ください。","Kaynak bağlantısını ve izinli bir kapak kullan."],
+  htmlHelp: ["粘贴 HTML、内联 SVG 和 CSS。需要脚本或 React 时，请导入文件或选「源码与封面」。","Paste HTML, inline SVG and CSS. For scripts or React, import files or choose Code & cover.","HTML, SVG, CSS를 붙여넣으세요. 스크립트나 React는 파일을 가져오거나 코드와 표지를 선택하세요.","HTML、SVG、CSS を貼り付けます。スクリプトや React はファイルを読み込むか「コードと表紙」を選択。","HTML, SVG ve CSS yapıştır. Betikler veya React için dosya yükle veya Kod ve kapak seç."],
   sample: ["试用示例","Insert example","예시 사용","例を挿入","Örnek ekle"],
   upload: ["上传封面","Upload cover","표지 업로드","表紙を選択","Kapak yükle"],
   changeCover: ["替换封面","Replace cover","표지 변경","表紙を変更","Kapağı değiştir"],
