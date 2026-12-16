@@ -51,4 +51,10 @@ export function Example() {
 
 Only the first occurrence of a seat ID is displayed. Selection ignores duplicates, missing seats and taken seats. Pass a new array when the layout changes. Wide rows scroll horizontally within the seating grid.
 
+## Verify parent updates
+
+- Focus B3 and pass a new seating plan that swaps B3 and B4 in the same row. Focus should follow B3. Space should toggle B3 alone. Reordering must leave focus in another picker or input if it is there.
+- With B3 and B4 selected, lower `limit` from 2 to 1. The message should say to remove two seats to switch. Removing one puts the selection exactly at the limit. Removing the second makes room for another seat.
+- Set `limit` to zero. The keyboard prompt for selecting seats disappears. Existing choices can still be removed individually or cleared together. New choices are blocked.
+
 The original design, graphics and sample data are available under the [MIT license](../LICENSE). See the [design checklist](../../docs/design.en.md) and [component manifest](component.json).

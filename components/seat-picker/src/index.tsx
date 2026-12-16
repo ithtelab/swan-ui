@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { layout, neighbor, type Place, type SeatRows } from './layout'
 import { labels } from './labels'
 import './style.css'
@@ -31,6 +31,7 @@ export function SeatPicker({
   const id = useId()
   const { seats, available, tracks, columns, grid } = useMemo(() => layout(rows), [rows])
   const buttons = useRef(new Map<string, HTMLButtonElement>())
+  const focused = useRef<string | null>(null)
   const [cursor, setCursor] = useState<string>()
   const byId = new Map(available.map(s => [s.id, s]))
   const selected = [...new Set(selectedIds)].filter(key => byId.has(key))
@@ -38,8 +39,25 @@ export function SeatPicker({
   const count = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0
   const capacity = Math.min(count, available.length)
   const full = selected.length >= capacity
+  const showKeys = !disabled && capacity > 0
+  const excess = selected.length - count
   const status = !seats.length ? t.empty : !available.length ? t.sold
-    : disabled || !count ? t.disabled : full ? t.full : t.left(capacity - selected.length)
+    : disabled ? t.disabled
+    : count === 0 ? t.zero
+    : excess > 0 ? t.over(count, excess + 1)
+    : full ? t.full : t.left(capacity - selected.length)
+
+  // Moving a seat between rows can remount its button. A remembered Tab stop
+  // alone does not mean this instance still owns keyboard focus.
+  useLayoutEffect(() => {
+    if (!focused.current) return
+    const target = buttons.current.get(focused.current)
+    if (!target || target.disabled) {
+      focused.current = null
+      return
+    }
+    if (target.ownerDocument.activeElement === target.ownerDocument.body) target.focus()
+  }, [rows, disabled])
 
   function toggle(seat: Place) {
     if (disabled || seat.occupied) return
@@ -79,7 +97,7 @@ export function SeatPicker({
           <span>{t.stage}</span>
         </div>
         <div className="sp-scroll">
-          <div role="grid" aria-label={title} aria-describedby={disabled || !available.length ? id + '-state' : id + '-keys'} aria-multiselectable="true"
+          <div role="grid" aria-label={title} aria-describedby={showKeys ? id + '-keys' : id + '-state'} aria-multiselectable="true"
             aria-disabled={disabled || !available.length} aria-colcount={columns} className="sp-map">
             {grid.map((line, row) => (
               <div key={row} role={line.some(Boolean) ? 'row' : 'presentation'} className="sp-row" style={{ gridTemplateColumns: tracks }}>
@@ -89,7 +107,7 @@ export function SeatPicker({
                   const blocked = !seat.occupied && !chosen && (full || disabled)
                   const label = seat.label?.trim() || seat.id
                   return (
-                    <div role="gridcell" key={col} aria-selected={chosen} aria-colindex={col + 1}>
+                    <div role="gridcell" key={'seat-' + seat.id} aria-selected={chosen} aria-colindex={col + 1}>
                       <button
                         ref={node => {
                           if (node) buttons.current.set(seat.id, node)
@@ -105,7 +123,11 @@ export function SeatPicker({
                         aria-describedby={blocked ? id + '-state' : undefined}
                         data-occupied={seat.occupied || undefined}
                         onClick={() => toggle(seat)}
-                        onFocus={() => setCursor(seat.id)}
+                        onFocus={() => {
+                          focused.current = seat.id
+                          setCursor(seat.id)
+                        }}
+                        onBlur={() => { focused.current = null }}
                         onKeyDown={event => move(event, seat)}
                       >
                         <span className="sp-back">
@@ -125,7 +147,7 @@ export function SeatPicker({
           <span><i className="sp-on"><Mark selected /></i>{t.selected}</span>
           <span><i className="sp-off"><Mark selected={false} /></i>{t.occupied}</span>
         </div>
-        <p id={id + '-keys'} className="sp-keys">{disabled || !available.length ? '' : t.keys}</p>
+        <p id={id + '-keys'} className="sp-keys">{showKeys ? t.keys : ''}</p>
       </>}
 
       <footer className="sp-footer">
