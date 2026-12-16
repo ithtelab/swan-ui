@@ -166,11 +166,15 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
     [isLibrary,advancedVisible,baseGrid.filtered,discovery,declared.loading,declared.failed,declared.facts])
   const validationReady = advancedVisible && deferred === q.trim() && !snapshot.loading && !snapshot.failed &&
     !creators.loading && !creators.failed && !declared.loading && !declared.failed
+  const usableDiscovery = useMemo(
+    () => (validationReady && advancedActive ? availableDiscoveryFilters(discovery, baseGrid.filtered, declared.facts) : discovery),
+    [validationReady, advancedActive, discovery, baseGrid.filtered, declared.facts],
+  )
+  const discoveryReady = !advancedActive || sameDiscoveryFilters(usableDiscovery, discovery)
   useEffect(() => {
-    if (!validationReady) return
-    const usable = availableDiscoveryFilters(discovery, baseGrid.filtered, declared.facts)
-    if (!sameDiscoveryFilters(usable, discovery)) update(encodeDiscoveryFilters(usable), false)
-  }, [validationReady, discovery, baseGrid.filtered, declared.facts])
+    if (!validationReady || discoveryReady) return
+    update(encodeDiscoveryFilters(usableDiscovery), false)
+  }, [validationReady, discoveryReady, usableDiscovery])
   const grid=useMemo(()=>({...baseGrid,filtered:factView.rows,quiet:baseGrid.quiet&&factView.rows.length>0}),[baseGrid,factView])
   const options=useMemo(()=>factOptions(factView.counts,discovery),[factView.counts,discovery])
   const flows=useMemo(()=>{
@@ -200,16 +204,17 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
   const loading=!!((isLibrary && (!hydrated||remote.loading||staleSource)) || (pending&&!cards.length))
   const partial=!!((loading&&!remote.previous)||pending||failed||partialFacts)
   const filteredView = isLibrary ? !!category||group!=='all'||preview||advancedActive : platform!=='allScenes'
-  const discoveryReady = !advancedActive || sameDiscoveryFilters(availableDiscoveryFilters(discovery, baseGrid.filtered, declared.facts), discovery)
-  const relaxComplete = isLibrary && hydrated && wantsLocal && !visualActive && !visual.pending && !visual.failed &&
+  const relaxComplete = isLibrary && hydrated && wantsLocal && !!deferred && deferred === q.trim() &&
+    !visualActive && !visual.pending && !visual.failed &&
     !loading && !pending && !failed && !partial && !partialFacts &&
     !snapshot.loading && !snapshot.failed &&
     !creators.loading && !creators.failed && creators.data !== undefined &&
     !declared.loading && !declared.failed &&
-    deferred === q.trim() && discoveryReady
+    discoveryReady
   const relax = useMemo(() => {
     if (!relaxComplete || cards.length > 0) return null
     return suggestFilterRelaxation({
+      query: deferred,
       entries: library,
       group,
       category,
@@ -218,7 +223,7 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
       facts: declared.facts,
       complete: relaxComplete,
     })
-  }, [relaxComplete, cards.length, library, group, category, preview, discovery, declared.facts])
+  }, [relaxComplete, cards.length, deferred, library, group, category, preview, discovery, declared.facts])
   useSearchMeasure(q,total,hydrated && !visualActive && !pending && !failed && !loading)
   const sourceCount=(key:Filter)=>(loading&&!remote.previous ||
     (key==='all'||key==='21st')&&(snapshot.loading||snapshot.failed) ||

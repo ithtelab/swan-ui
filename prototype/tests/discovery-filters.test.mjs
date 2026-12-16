@@ -189,14 +189,14 @@ test('搜索无结果时的放宽建议：有解稳定选一项且数量与点�
     preview:target==='preview'?false:state.preview,
     discovery:target==='effect'||target==='license'||target==='stack'?{...state.discovery,[target]:[]}:state.discovery,
   })
-  const actualCount=state=>{
-    const base=buildGrid(entries,state.group,state.category,'featured',[],[],true,state.preview).filtered
-    return activeDiscoveryFilters(state.discovery)>0?filterDiscovery(base,state.discovery,bits).rows.length:base.length
+  const actualCount=(state,list=entries,factMap=bits)=>{
+    const base=buildGrid(list,state.group,state.category,'featured',[],[],true,state.preview).filtered
+    return activeDiscoveryFilters(state.discovery)>0?filterDiscovery(base,state.discovery,factMap).rows.length:base.length
   }
 
   // 1. 多项可选时按释放结果数最多优先，且数量与实际过滤一致
   const multi={
-    entries,group:'all',category:'buttons',preview:false,
+    query:'button',entries,group:'all',category:'buttons',preview:false,
     discovery:{stack:['react'],effect:['gsap'],license:['mit']},facts:bits,complete:true,
   }
   assert.equal(actualCount(multi),0)
@@ -206,7 +206,7 @@ test('搜索无结果时的放宽建议：有解稳定选一项且数量与点�
 
   // 2. 释放结果数相同时按 relaxOrder 稳定打破平局，不受条目顺序影响
   const tied={
-    entries,group:'all',category:'buttons',preview:false,
+    query:'button',entries,group:'all',category:'buttons',preview:false,
     discovery:{stack:['html'],effect:['gsap'],license:['mit']},facts:bits,complete:true,
   }
   assert.equal(actualCount(tied),0)
@@ -219,7 +219,7 @@ test('搜索无结果时的放宽建议：有解稳定选一项且数量与点�
 
   // 3. 多值组（effect: gsap + three）移除整组后计数与实际一致
   const multiValue={
-    entries,group:'all',category:'buttons',preview:false,
+    query:'button',entries,group:'all',category:'buttons',preview:false,
     discovery:{stack:['react'],effect:['gsap','three'],license:['mit']},facts:bits,complete:true,
   }
   const multiPick=suggestFilterRelaxation(multiValue)
@@ -228,7 +228,7 @@ test('搜索无结果时的放宽建议：有解稳定选一项且数量与点�
 
   // 4. 仅预览筛选挡住结果时建议移除 preview；同时开启 preview 时不建议会连带清空 preview 的 group
   const previewBlocked={
-    entries,group:'21st',category:'forms',preview:true,
+    query:'form',entries,group:'21st',category:'forms',preview:true,
     discovery:{stack:[],effect:[],license:[]},facts:bits,complete:true,
   }
   const previewPick=suggestFilterRelaxation(previewBlocked)
@@ -236,33 +236,71 @@ test('搜索无结果时的放宽建议：有解稳定选一项且数量与点�
   assert.equal(actualCount(applyTarget(previewBlocked,previewPick.target)),previewPick.count)
 
   const previewNoSingle={
-    entries:[work('creator-only-form','component',{category:'forms',license:'MIT',format:'html'})],
+    query:'form',entries:[work('creator-only-form','component',{category:'forms',license:'MIT',format:'html'})],
     group:'21st',category:'forms',preview:true,
     discovery:{stack:[],effect:[],license:[]},facts:bits,complete:true,
   }
   assert.equal(suggestFilterRelaxation(previewNoSingle),null)
 
-  // 5. 来源（group）或分类（category）挡住结果时可准确放宽
-  const groupBlocked={
-    entries,group:'creator',category:'cards',preview:false,
+  // 5. 分类（category）与来源（group）放宽：含仅放宽来源有解、放宽分类仍无解的用例
+  const categoryBlocked={
+    query:'card',entries,group:'creator',category:'cards',preview:false,
     discovery:{stack:[],effect:[],license:[]},facts:bits,complete:true,
   }
-  const groupPick=suggestFilterRelaxation(groupBlocked)
-  assert.deepEqual(groupPick,{target:'category',count:1})
-  assert.equal(actualCount(applyTarget(groupBlocked,groupPick.target)),groupPick.count)
+  const categoryPick=suggestFilterRelaxation(categoryBlocked)
+  assert.deepEqual(categoryPick,{target:'category',count:1})
+  assert.equal(actualCount(applyTarget(categoryBlocked,categoryPick.target)),categoryPick.count)
 
-  // 6. 无解：空命中或任意单项移除仍为 0，以及当前已有结果时均返回 null
+  const onlyGroupEntries=[snapWith('s-card-only','Card only','cards',true)]
+  const onlyGroupSolves={
+    query:'card',entries:onlyGroupEntries,group:'creator',category:'cards',preview:false,
+    discovery:{stack:[],effect:[],license:[]},facts:bits,complete:true,
+  }
+  assert.equal(actualCount(onlyGroupSolves,onlyGroupEntries),0)
+  assert.equal(actualCount(applyTarget(onlyGroupSolves,'category'),onlyGroupEntries),0)
+  const onlyGroupPick=suggestFilterRelaxation(onlyGroupSolves)
+  assert.deepEqual(onlyGroupPick,{target:'group',count:1})
+  assert.equal(actualCount(applyTarget(onlyGroupSolves,onlyGroupPick.target),onlyGroupEntries),onlyGroupPick.count)
+
+  // 6. 无解：空关键词、空命中、任意单项移除仍为 0，以及当前已有结果时均返回 null
+  assert.equal(suggestFilterRelaxation({...multi,query:''}),null)
+  assert.equal(suggestFilterRelaxation({...multi,query:'   '}),null)
   assert.equal(suggestFilterRelaxation({...multi,entries:[]}),null)
   assert.equal(suggestFilterRelaxation({
-    entries,group:'creator',category:'forms',preview:false,
+    query:'form',entries,group:'creator',category:'forms',preview:false,
     discovery:{stack:['vue'],effect:['three'],license:[]},facts:bits,complete:true,
   }),null)
   assert.equal(suggestFilterRelaxation({
-    entries,group:'all',category:'buttons',preview:false,
+    query:'button',entries,group:'all',category:'buttons',preview:false,
     discovery:{stack:['react'],effect:[],license:['mit']},facts:bits,complete:true,
   }),null)
 
   // 7. 统计不完整 / 加载中 / 资源访问失败 / 以图搜图（complete: false）时不返回猜测数字
   assert.equal(suggestFilterRelaxation({...multi,complete:false}),null)
   assert.equal(suggestFilterRelaxation({...previewBlocked,complete:false}),null)
+
+  // 8. 视觉详情接口返回 200 但省略了过期快照条目时，必须隐藏建议避免误报数量
+  const sameNameSnapshots=[
+    snapWith('s-same-react','Pulse Button','buttons',true),
+    snapWith('s-same-vue-gsap','Pulse Button','buttons',true),
+    snapWith('s-same-react-gsap-stale','Pulse Button','buttons',true),
+  ]
+  const partialFactMap=new Map([
+    ['s-same-react',declaredDetails('MIT',['react'])],
+    ['s-same-vue-gsap',declaredDetails('MIT',['vue','gsap'])],
+    // 第三条 s-same-react-gsap-stale（实际为 React + GSAP）因过期被视觉索引省略，未出现在 200 响应中
+  ])
+  const staleSnapshotState={
+    query:'Pulse Button',entries:sameNameSnapshots,group:'all',category:undefined,preview:false,
+    discovery:{stack:['react'],effect:['gsap'],license:[]},facts:partialFactMap,complete:true,
+  }
+  assert.equal(actualCount(staleSnapshotState,sameNameSnapshots,partialFactMap),0)
+  assert.equal(suggestFilterRelaxation(staleSnapshotState),null)
+  // 补齐第三条快照详情后，React + GSAP 实际命中 1 条，不会误报放宽建议
+  const completeFactMap=new Map([
+    ...partialFactMap,
+    ['s-same-react-gsap-stale',declaredDetails('MIT',['react','gsap'])],
+  ])
+  assert.equal(actualCount(staleSnapshotState,sameNameSnapshots,completeFactMap),1)
+  assert.equal(suggestFilterRelaxation({...staleSnapshotState,facts:completeFactMap}),null)
 })

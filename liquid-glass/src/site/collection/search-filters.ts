@@ -173,6 +173,7 @@ export const relaxTiers = [
 export const relaxOrder = ['effect', 'license', 'preview', 'stack', 'category', 'group'] as const
 export type RelaxTarget = typeof relaxOrder[number]
 export type RelaxContext = {
+  query: string
   entries: Result[]
   group: Filter
   category?: Category
@@ -209,7 +210,12 @@ function countMatches(
 // data. Prefer secondary refinements over structural scope; within each tier,
 // higher unlocked count wins and ties break deterministically by relaxOrder.
 export function suggestFilterRelaxation(ctx: RelaxContext): RelaxSuggestion | null {
-  if (!ctx.complete) return null
+  if (!ctx.complete || !ctx.query.trim()) return null
+  // The visual details endpoint can return 200 while omitting stale snapshot
+  // records. Hide relaxation counts whenever any matched snapshot lacks facts.
+  if (activeDiscoveryFilters(ctx.discovery) > 0 && ctx.entries.some(entry => entry.kind === 'snapshot' && !ctx.facts.has(entry.id))) {
+    return null
+  }
   if (countMatches(ctx.entries, ctx.group, ctx.category, ctx.preview, ctx.discovery, ctx.facts) > 0) return null
   for (const tier of relaxTiers) {
     let best: RelaxSuggestion | null = null
