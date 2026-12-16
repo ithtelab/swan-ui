@@ -140,6 +140,7 @@ export function LabEditor({code,html,sample,locale,issue,disabled,error,work,upd
     function escape(e:KeyboardEvent){
       if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||e.repeat||document.querySelector('dialog[open]'))return
       const workspace=helpButton.current?.closest('.we-workspace')
+      if(workspace?.getAttribute('data-fullscreen')==='preview')return
       const inside=e.target instanceof Node&&workspace?.contains(e.target)
       if(!inside&&!workspace?.hasAttribute('data-fullscreen'))return
       e.preventDefault()
