@@ -83,6 +83,7 @@ function observePreview(site, tile, fallback) {
     fit=event.data==='swan:fit'
     // A cached frame can finish before the host attaches its message listener.
     if (site && sent) parent.postMessage('swan:ready','*')
+    if (site && !tile && missing.size) reportImages()
     if (scrolling && !tile && fit) parent.postMessage('swan:flow','*')
     layout()
   })
@@ -105,11 +106,25 @@ function observePreview(site, tile, fallback) {
       parent.postMessage({type:'swan:wheel',deltaY:event.deltaY*scale},'*')
     },{passive:false,capture:true})
   }
+  // A failed primary request can still succeed through the asset cache.
+  // Report only exhausted, connected images. Recheck after the host adopts
+  // an early sandbox and clear the notice when an image recovers.
+  const missing = new Set()
+  function reportImages() {
+    for (const image of missing) if (!image.isConnected || image.naturalWidth) missing.delete(image)
+    parent.postMessage(missing.size ? 'swan:images-missing' : 'swan:images-ok','*')
+  }
   document.addEventListener('error',event=>{
     const el=event.target
     if (!(el instanceof HTMLImageElement || el instanceof HTMLMediaElement)) return
     const alternate=fallback[el.currentSrc] || fallback[el.src]
-    if (!alternate || el.dataset.swanTried) return
+    if (!alternate || el.dataset.swanTried) {
+      if (site && !tile && el instanceof HTMLImageElement && (el.currentSrc || el.getAttribute('src'))) {
+        missing.add(el)
+        reportImages()
+      }
+      return
+    }
     el.dataset.swanTried='1'
     el.removeAttribute('srcset')
     el.src=alternate
@@ -126,7 +141,10 @@ function observePreview(site, tile, fallback) {
     requestAnimationFrame(firstPaint)
   }
   addEventListener('resize',queue)
-  document.addEventListener('load',queue,true)
+  document.addEventListener('load',event=>{
+    if (missing.delete(event.target)) reportImages()
+    queue()
+  },true)
   document.addEventListener('DOMContentLoaded',()=>{
     const observer=new ResizeObserver(()=>{
       const target=site?document.body:document.getElementById('stage')

@@ -54,14 +54,27 @@ function layoutFrame({site=true,tile=false,height=6400}={}) {
   const on=(name,handler)=>{events[name]=handler}
   const env={
     parent,innerWidth:1280,innerHeight:800,scrollX:0,scrollY:0,
+    HTMLImageElement:class {}, HTMLMediaElement:class {},
     scrollTo:()=>{env.scrollY=0},addEventListener:on,setTimeout:()=>1,
     ResizeObserver:class {observe(){}},
     document:{body,documentElement:root,getElementById:()=>body,addEventListener:on,querySelectorAll:()=>[]}
   }
   runInNewContext(doc.match(/<script>([\s\S]*?)<\/script>/)[1],env)
   events.DOMContentLoaded()
-  return {env,styles,messages,send:data=>events.message({source:parent,data})}
+  return {env,styles,messages,events,send:data=>events.message({source:parent,data})}
 }
+test('详情缺图时提示，接管早期预览时再次同步，原图恢复后清除',()=>{
+  for(const tile of [false,true]){
+    const {env,messages,events,send}=layoutFrame({tile})
+    const target=Object.assign(new env.HTMLImageElement(),{currentSrc:'https://example.test/cover.png',isConnected:true,naturalWidth:0,dataset:{}})
+    events.error({target})
+    send('swan:fit')
+    assert.equal(messages.filter(v=>v==='swan:images-missing').length,tile?0:2)
+    target.naturalWidth=700
+    events.load({target})
+    assert.equal(messages.includes('swan:images-ok'),!tile)
+  }
+})
 test('长网页预览允许滚动，布局重算和切换原始大小不重置位置',()=>{
   const frame=layoutFrame()
   assert.ok(frame.messages.includes('swan:ready'))

@@ -28,6 +28,9 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   })
   const [ready, setReady] = useState(started?.dataset.ready === 'true')
   const [problem, setProblem] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [compare, setCompare] = useState(false)
   const [index, setIndex] = useState(0)
   const [revision, retry] = useState(0)
   const cover = siteCovers(item)[index]
@@ -107,7 +110,19 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
       window.removeEventListener('message', receive)
     }
   }, [active, revision, ready])
-  const showImage = !!cover && (tile || !hasFrame || problem)
+  useEffect(() => {
+    if (tile || !active) return
+    function receive(event: MessageEvent) {
+      if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null') return
+      if (event.data === 'swan:images-missing') setMissing(true)
+      if (event.data === 'swan:images-ok') setMissing(false)
+    }
+    window.addEventListener('message', receive)
+    return () => window.removeEventListener('message', receive)
+  }, [tile, active, revision])
+  const canCompare = !!cover && !cover.video && !tile && active
+  const viewingCover = canCompare && compare
+  const showImage = !!cover && (tile || !hasFrame || problem || viewingCover)
   const hasVideo = showImage && !!cover.video && visible
   const wantPlay = !tile || (hover && !(item.html && ready))
   const wantPlayRef = useRef(wantPlay)
@@ -215,7 +230,7 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   }, [tile, hasVideo, cover?.url])
   const t = siteWords(locale)
   return (
-    <div className="ms-viewport" ref={host} data-tile={tile || undefined} data-ready={ready || undefined}>
+    <div className="ms-viewport" ref={host} data-cover={viewingCover || undefined} data-tile={tile || undefined} data-ready={ready || undefined}>
       {showImage && (cover.video
         ? visible && <video ref={video} aria-label={tile ? undefined : item.title} aria-hidden={tile || undefined} muted loop playsInline
             controls={!tile} preload="metadata" src={cover.url + '#t=0.08'} key={cover.url}
@@ -226,6 +241,15 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
       {active && !started && <iframe sandbox="allow-scripts" referrerPolicy="no-referrer" ref={frame} key={revision}
         title={item.title} tabIndex={tile ? -1 : 0} className="ms-frame"
         src={'/api/sites/' + item.id + (item.html ? '/html' : '/concept') + (tile ? '?tile' : '')} />}
+      {!tile && ready && active && (viewingCover || (missing && !dismissed)) && (
+        <div className="ms-image-notice" role="status">
+          {!viewingCover && <span>{t.missingImages}</span>}
+          {canCompare && <button type="button" onClick={() => setCompare(v => !v)}>
+            {viewingCover ? t.backToLive : t.seeCover}
+          </button>}
+          {!viewingCover && <button type="button" aria-label={t.dismissNotice} onClick={() => setDismissed(true)}>×</button>}
+        </div>
+      )}
       {concept && ready && tile && <span className="ms-concept">{t.concept}</span>}
       {!hasFrame && !cover ? <div className="ms-status" role="status">{t.noImage}</div>
         : problem && (!tile || !showImage) ? (
@@ -233,6 +257,9 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
           {t.previewFailed}
           {!tile && <GlassButton size="sm" onClick={() => {
             setProblem(false)
+            setMissing(false)
+            setCompare(false)
+            setDismissed(false)
             setIndex(0)
             retry(n => n + 1)
           }}>{labels(locale).retry}</GlassButton>}

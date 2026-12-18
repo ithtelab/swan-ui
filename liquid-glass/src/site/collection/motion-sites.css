@@ -122,6 +122,17 @@
   background: var(--background);
 }
 .ms-status button { justify-self: center }
+.ms-viewport[data-cover] .ms-frame { visibility: hidden }
+.ms-viewport[data-cover] img { background: var(--stage) }
+.ms-image-notice {
+  position: absolute; z-index: 1; inset: auto auto 10px 10px;
+  max-width: calc(100% - 20px); display: flex; align-items: center; flex-wrap: wrap;
+  gap: 4px 10px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 12px;
+  font-size: 13px; background: var(--background); color: var(--foreground);
+}
+.ms-image-notice button { min-height: 28px; color: var(--brand); font-weight: 550 }
+.ms-image-notice button[aria-label] { color: var(--muted-foreground); width: 26px; font-size: 18px }
+.ms-image-notice button:hover { text-decoration: underline }
 .ms-status i { width: 19px; height: 19px; border-radius: 50%; border: 2px solid var(--border); border-top-color: currentColor }
 @keyframes ms-rotate { to { transform: rotate(1turn) } }
 @media (prefers-reduced-motion: no-preference) {
