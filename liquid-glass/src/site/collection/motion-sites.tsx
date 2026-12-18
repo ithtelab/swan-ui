@@ -193,6 +193,11 @@ function SiteDetail({ id, locale, initial }: Base & { id: string; initial?: Site
   // The visible list already has everything needed for the sandbox request.
   // Fetch source attribution and the prompt in parallel with the live document.
   const entry = data ?? initial
+  useLayoutEffect(() => {
+    if (!itemError && (!entry || (entry.html && entry.id === id))) return
+    const shell = document.getElementById('swan-first-site') as (HTMLElement & { release?: () => void }) | null
+    shell?.release?.()
+  }, [itemError, entry, id])
   if (itemError || !entry || entry.id !== id) return <Feedback locale={locale} error={data ? 'missing' : itemError} retry={retry} />
   const original = data && originalUrl(data.url)
   const reference = siteCovers(entry)[0]
@@ -569,10 +574,14 @@ export function MotionSites({ locale }: Base) {
   useEffect(() => {
     if (location.protocol === 'file:') setFileMode(true)
   }, [])
-  // Keep the detail shell on the server. Publication settings stay pending on
-  // server and first client render so a hidden item never flashes before its
-  // unlisted state replaces it.
-  const checking = detail && !fileMode && revision === undefined
+  // Imported sites are visibility-checked on both /api/sites/:id and /html.
+  // Built-in projects still need the publication list before rendering.
+  const checking = detail && !item && !fileMode && revision === undefined
+  useEffect(() => {
+    if (!hydrated) return
+    const shell = document.getElementById('swan-first-site') as (HTMLElement & { release?: () => void }) | null
+    if (shell && (!item || hidden.has(item) || shell.querySelector('iframe')?.dataset.src !== '/api/sites/' + item + '/html')) shell.release?.()
+  }, [hydrated, item, hidden])
   const [slow, setSlow] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {

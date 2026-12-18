@@ -66,6 +66,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        {/(?:^|\/)sites\/?$/.test(pathname) && <div id="swan-first-site" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: '' }} />}
         {children}
         <SwanScroll />
         <SwanHints />

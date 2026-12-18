@@ -199,7 +199,9 @@ export function SiteFooter({ locale, pathname = '/' }: { locale: Locale; pathnam
             {t.sponsors.title}
           </Link>
           <a className={link} href={onlinePath(localizedPath('/community',locale))}>{communityName[locale]}</a>
-          <a className={link} href={onlinePath(localizedPath('/community?tab=picks',locale))}>{copyFor(locale).editPick}</a>
+          {typeof location !== 'undefined' && location.protocol === 'file:'
+            ? <a className={link} href={onlinePath(localizedPath('/community?tab=picks',locale))}>{copyFor(locale).editPick}</a>
+            : <Link className={link} to="/{-$locale}/community" params={p} search={{tab:'picks'}}>{copyFor(locale).editPick}</Link>}
           <a className={link} href={onlinePath(localizedPath('/community?tab=hot',locale))}>{words(locale).hot}</a>
           <a className={link} href={onlinePath('/dashboard')}>{workspaceName[locale]}</a>
           <OperationsLink locale={locale} className={link} />

@@ -14,6 +14,7 @@ import { searchIndex } from './src/gallery-tiles.mjs'
 import { galleryQuery } from './src/gallery-query.mjs'
 import { visualIndex } from './src/visual-index.mjs'
 import { openMotion } from './src/motion-store.mjs'
+import { initialSite } from './src/initial-site.mjs'
 import { mediaStore } from './src/preview-assets.mjs'
 import { hasPromptLayout } from './src/prompt-layouts.mjs'
 import { fitDocument, assetPolicy } from './src/frame-layout.mjs'
@@ -889,8 +890,8 @@ export function createSwanServer({
             res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), clipboard-write=()')
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
           } else res.setHeader('Content-Type','text/plain; charset=utf-8')
-          res.end(html)
-          return
+          return await transfer(req,res,html,res.getHeader('Content-Type'),undefined,200,
+            () => check(motion.has(site[1]), '案例不存在', 404))
         }
         if(path==='/api/21st/tiles') {
           const ids=new URL(req.url,siteOrigin).searchParams.get('ids')?.split(',')||[]
@@ -986,6 +987,9 @@ export function createSwanServer({
           if(feature&&feature.id===community.get('feature')){
             content=Buffer.from(featureHead(content.toString('utf8'),feature,siteOrigin,path))
           }else res.setHeader('X-Robots-Tag','noindex')
+        }
+        if (found && path === prefix + '/sites' && detailParams.has('item')) {
+          content = initialSite(content, detailParams, motion)
         }
         if (found && path === prefix + '/sites' && detailParams.has('project') && !detailParams.has('item')) {
           const id = detailParams.get('project')

@@ -166,6 +166,7 @@ function createEnvironment({
       IntersectionObserver: hasIntersectionObserver ? SyntheticIntersectionObserver : undefined,
       GlassButton: 'button',
       useViewport() {},
+      useLayoutEffect(fn, deps) { scope.useEffect(fn, deps) },
       labels: () => ({ retry: 'Retry' }),
       siteWords: () => ({ concept: 'Concept', previewFailed: 'Failed', loading: 'Loading', noImage: 'Unavailable' }),
       siteCovers,
@@ -176,7 +177,7 @@ function createEnvironment({
       },
       useState(initial) {
         const index = cursor++
-        slots[index] ??= { value: initial }
+        slots[index] ??= { value: typeof initial === 'function' ? initial() : initial }
         return [
           slots[index].value,
           next => {

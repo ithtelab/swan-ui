@@ -94,9 +94,9 @@ export function Avatar({name,size=32,photo}:{name:string;size?:number;photo?:str
 // Share one observer across card grids. Leaving a page releases the last target.
 let nearby: IntersectionObserver | undefined
 const targets=new Map<Element,(visible:boolean)=>void>()
-export function Near({children}:{children:ReactNode}) {
+export function Near({children,initiallyVisible=false}:{children:ReactNode;initiallyVisible?:boolean}) {
   const node=useRef<HTMLDivElement>(null)
-  const [visible,show]=useState(false)
+  const [visible,show]=useState(initiallyVisible)
   useEffect(()=>{
     if (typeof IntersectionObserver==='undefined') return show(true)
     const element=node.current!

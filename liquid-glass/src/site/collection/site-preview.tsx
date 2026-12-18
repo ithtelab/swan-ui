@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { useViewport } from './preview-stage'
 import type { Site } from './site-catalog'
@@ -21,7 +21,12 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   const playback = useRef<{ sync: () => void } | null>(null)
   const [visible, setVisible] = useState(!tile)
   const [hover, setHover] = useState(false)
-  const [ready, setReady] = useState(false)
+  const [started, setStarted] = useState(() => {
+    if (tile || !item.html || typeof document === 'undefined') return null
+    const candidate = document.getElementById?.('swan-first-site')?.querySelector('iframe')
+    return candidate?.dataset.src === '/api/sites/' + item.id + '/html' ? candidate : null
+  })
+  const [ready, setReady] = useState(started?.dataset.ready === 'true')
   const [problem, setProblem] = useState(false)
   const [index, setIndex] = useState(0)
   const [revision, retry] = useState(0)
@@ -29,6 +34,28 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   const concept = !item.html && item.concept === true
   const hasFrame = item.html || concept
   const active = visible && !problem && hasFrame && (!tile || !cover || (item.html && hover))
+  // moveBefore keeps the existing browsing context, scripts and downloads alive.
+  // Older engines directly render the normal iframe below.
+  useLayoutEffect(() => {
+    if (!started || !host.current) return
+    if (!active) { setStarted(null); return }
+    const owner = started.closest('#swan-first-site') as (HTMLElement & { release?: () => void }) | null
+    if (!owner || !started.isConnected || !host.current.moveBefore) {
+      owner?.release?.()
+      setStarted(null)
+      setReady(false)
+      return
+    }
+    started.className = 'ms-frame'
+    host.current.moveBefore(started, null)
+    if (started.dataset.ready) setReady(true)
+    frame.current = started
+    owner.release?.()
+    return () => {
+      started.remove()
+      frame.current = null
+    }
+  }, [started, active])
   useViewport(frame, fit, 'site', active && !tile)
   useEffect(() => {
     if (!host.current || !tile) return
@@ -66,6 +93,7 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   }, [tile])
   useEffect(() => {
     if (!active) { setReady(false); return }
+    if (ready) return
     const timeout = window.setTimeout(() => setProblem(true), 22000)
     function receive(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null') return
@@ -78,7 +106,7 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
       window.clearTimeout(timeout)
       window.removeEventListener('message', receive)
     }
-  }, [active, revision])
+  }, [active, revision, ready])
   const showImage = !!cover && (tile || !hasFrame || problem)
   const hasVideo = showImage && !!cover.video && visible
   const wantPlay = !tile || (hover && !(item.html && ready))
@@ -195,7 +223,7 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
         : <img alt={tile ? '' : item.title} loading={tile ? 'lazy' : 'eager'} decoding="async"
             referrerPolicy="no-referrer" src={cover.url} key={cover.url}
             onError={() => setIndex(index + 1)} />)}
-      {active && <iframe sandbox="allow-scripts" referrerPolicy="no-referrer" ref={frame} key={revision}
+      {active && !started && <iframe sandbox="allow-scripts" referrerPolicy="no-referrer" ref={frame} key={revision}
         title={item.title} tabIndex={tile ? -1 : 0} className="ms-frame"
         src={'/api/sites/' + item.id + (item.html ? '/html' : '/concept') + (tile ? '?tile' : '')} />}
       {concept && ready && tile && <span className="ms-concept">{t.concept}</span>}

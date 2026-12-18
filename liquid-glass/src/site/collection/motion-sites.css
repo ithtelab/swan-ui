@@ -126,7 +126,7 @@
 @keyframes ms-rotate { to { transform: rotate(1turn) } }
 @media (prefers-reduced-motion: no-preference) {
   .ms-status i { animation: ms-rotate .85s linear infinite }
-  .ms-frame { transition: opacity 170ms ease-out }
+  .ms-viewport[data-tile] .ms-frame { transition: opacity 170ms ease-out }
 }
 .ms-prompt {
   margin-top: 28px;
