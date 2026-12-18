@@ -110,6 +110,20 @@ export function Review(props:Props) {
   const [status,tab]=useState<Queue>(selected)
   const [page,go]=useState(1)
   const [item,open]=useState<Row>()
+  const [evidence,setEvidence]=useState(() => location.hash)
+  const [evidenceError,showEvidenceError]=useState(false)
+  useEffect(()=>{
+    const match=/^#review\/(pending|published)\/(sw-[0-9a-f]{20})\/(\d+)$/.exec(evidence)
+    showEvidenceError(false)
+    if(!match)return
+    const controller=new AbortController()
+    void api<Edition>('/api/admin/review?item='+match[2],undefined,undefined,controller.signal).then(work=>{
+      if(controller.signal.aborted)return
+      if(work.id===match[2]&&work.status===match[1]&&String(work.version)===match[3])open(work)
+      else showEvidenceError(true)
+    }).catch(()=>{if(!controller.signal.aborted)showEvidenceError(true)})
+    return ()=>controller.abort()
+  },[evidence])
   const focusPrefix=useId()
   const openerRef=useRef<HTMLElement|null>(null)
   const focusPlanRef=useRef<FocusPlan|null>(null)
@@ -124,7 +138,7 @@ export function Review(props:Props) {
     open(row)
   },[clearFocusPlan])
   useEffect(()=>{
-    const jump=()=>{clearFocusPlan();tab(selected());go(1);open(undefined)}
+    const jump=()=>{clearFocusPlan();tab(selected());go(1);open(undefined);setEvidence(location.hash)}
     window.addEventListener('hashchange',jump)
     return ()=>window.removeEventListener('hashchange',jump)
   },[clearFocusPlan])
@@ -227,6 +241,7 @@ export function Review(props:Props) {
     return ()=>cancelAnimationFrame(frame)
   },[data,failed,focusPlan,page,status,focusPrefix,clearFocusPlan])
   return <section className="or-board">
+    {evidenceError&&<p role="alert">作品已变更、撤回或暂时无法查看，请返回认证列表刷新。</p>}
     <div className="or-tabs">
       <GlassTabs aria-label="审核状态" size="sm" value={status}
         options={(Object.keys(labels) as Queue[]).map(value=>({value,label:<>{labels[value]}<small>{data?.counts[value]??'–'}</small></>}))}

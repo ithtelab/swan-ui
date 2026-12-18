@@ -91,8 +91,8 @@ const KindFields=memo(function KindFields({locale,kind,category,disabled,set}:Pi
 }){
   const w=writing(locale),t=words(locale)
   return <div className="we-pair">
-    <label>{w.kind}<SwanSelect disabled={disabled} value={kind} onValueChange={value=>set('kind',value as Fields['kind'])}>{kinds.map(k=><option key={k} value={k}>{t[k]}</option>)}</SwanSelect></label>
-    {kind==='component'&&<label>{w.category}<SwanSelect disabled={disabled} value={category} onValueChange={value=>set('category',value as Category)}>
+    <label>{w.kind}<SwanSelect aria-label={w.kind} disabled={disabled} value={kind} onValueChange={value=>set('kind',value as Fields['kind'])}>{kinds.map(k=><option key={k} value={k}>{t[k]}</option>)}</SwanSelect></label>
+    {kind==='component'&&<label>{w.category}<SwanSelect aria-label={w.category} disabled={disabled} value={category} onValueChange={value=>set('category',value as Category)}>
       {Object.entries(categories).map(([key,title])=><option key={key} value={key}>{title[locale]}</option>)}
     </SwanSelect></label>}
   </div>
@@ -102,7 +102,7 @@ const LicenseField=memo(function LicenseField({locale,license,disabled,set}:Pick
   locale:Locale;disabled:boolean;set:SetField
 }){
   const t=words(locale)
-  return <label>{t.license}<SwanSelect disabled={disabled} value={license} onValueChange={value=>set('license',value as Fields['license'])}>
+  return <label>{t.license}<SwanSelect aria-label={t.license} disabled={disabled} value={license} onValueChange={value=>set('license',value as Fields['license'])}>
     {licenses.map(x=><option value={x} key={x}>{x==='reference'?t.reference:x}</option>)}
   </SwanSelect></label>
 })

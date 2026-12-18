@@ -166,8 +166,9 @@ function createEnvironment({
       IntersectionObserver: hasIntersectionObserver ? SyntheticIntersectionObserver : undefined,
       GlassButton: 'button',
       useViewport() {},
+      useLayoutEffect(fn, deps) { scope.useEffect(fn, deps) },
       labels: () => ({ retry: 'Retry' }),
-      siteWords: () => ({ concept: 'Concept', previewFailed: 'Failed', loading: 'Loading' }),
+      siteWords: () => ({ concept: 'Concept', previewFailed: 'Failed', loading: 'Loading', noImage: 'Unavailable' }),
       siteCovers,
       element: (type, props, ...children) => ({ type, props: props ?? {}, children }),
       useRef(initial) {
@@ -176,7 +177,7 @@ function createEnvironment({
       },
       useState(initial) {
         const index = cursor++
-        slots[index] ??= { value: initial }
+        slots[index] ??= { value: typeof initial === 'function' ? initial() : initial }
         return [
           slots[index].value,
           next => {
@@ -257,6 +258,7 @@ function createEnvironment({
     return {
       card,
       hostNode,
+      find: type => walk(tree).find(node => node.type === type),
       render,
       get video() { return currentVideo },
       get srcLoads() { return srcLoads },
@@ -320,6 +322,46 @@ function createEnvironment({
     flushTimers,
   }
 }
+
+const IMAGE_ITEM = { ...VIDEO_ITEM, image: 'https://example.invalid/demo.png', localImage: `/preview-assets/${HASH}.png` }
+
+test('有 HTML 或重建首屏的详情立即挂载隔离预览，不叠加封面', () => {
+  for (const [item, route] of [
+    [{ ...IMAGE_ITEM, html: true }, 'html'],
+    [{ ...VIDEO_ITEM, html: true }, 'html'],
+    [{ ...IMAGE_ITEM, concept: true }, 'concept'],
+    [{ ...IMAGE_ITEM, image: '', localImage: undefined, concept: true }, 'concept'],
+  ]) {
+    const detail = createEnvironment().mountPreview({ item })
+    assert.equal(detail.find('iframe').props.src, `/api/sites/${item.id}/${route}`)
+    assert.equal(detail.find('iframe').props.sandbox, 'allow-scripts')
+    assert.equal(detail.find('img'), undefined)
+    assert.equal(detail.video, null)
+    detail.unmount()
+  }
+})
+
+test('参考图加载失败不请求未提供的概念首屏', () => {
+  const detail = createEnvironment().mountPreview({ item: { ...IMAGE_ITEM, concept: false } })
+  assert.equal(detail.find('iframe'), undefined)
+  detail.find('img').props.onError()
+  const tree = detail.render()
+  assert.equal(detail.find('iframe'), undefined)
+  assert.ok(tree.children.some(node => node?.children?.includes('Unavailable')))
+  detail.unmount()
+})
+
+test('有封面的 HTML 列表卡片仍等到悬停才加载 iframe', () => {
+  const tile = createEnvironment().mountPreview({ item: { ...IMAGE_ITEM, html: true }, tile: true })
+  tile.intersect(true)
+  assert.equal(tile.find('iframe'), undefined)
+  assert.equal(tile.find('img').props.loading, 'lazy')
+  tile.hoverEnter()
+  assert.equal(tile.find('iframe').props.src, `/api/sites/${IMAGE_ITEM.id}/html?tile`)
+  tile.hoverLeave()
+  assert.equal(tile.find('iframe'), undefined)
+  tile.unmount()
+})
 
 test('详情预览离屏暂停、回屏恢复且不重载 src，关闭后彻底清理监听', () => {
   const env = createEnvironment()

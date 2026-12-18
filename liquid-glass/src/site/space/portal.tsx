@@ -15,7 +15,8 @@ export type Area={locale:Locale;desk:Desk;refresh:()=>Promise<void>}
 export type Portrait={handle:string;nickname:string;bio:string;url:string;theme:string;avatar:string;certified:boolean}
 export type Album={id:string;title:string;blurb:string;items:string[];updated:number}
 export type Author=Portrait&{followers:number;works:number;mine:boolean;following:boolean;albums:Album[]}
-export type Network={profile:Portrait|null;badge:{status:string;note:string;proof:string;reason:string}|null;albums:Album[];following:Portrait[];works:Work[];followers:number}
+export type ProofWork={id:string;title:string;status:'pending'|'published';version:number}
+export type Network={profile:Portrait|null;badge:{status:string;note:string;proof:string;reason:string}|null;proofWorks?:ProofWork[];albums:Album[];following:Portrait[];works:Work[];followers:number}
 export type Policy={operator:string;contact:string;version:string;requireVerified:boolean;email:boolean;demo:boolean}
 export type MainForm=FormEvent<HTMLFormElement>
 export const money=(n:number)=>'¥'+(n/100).toLocaleString('zh-CN',{maximumFractionDigits:2})

@@ -2,7 +2,7 @@
 
 # 运行时装配、清理和逐批回退
 
-**现站仍由 Node 处理，业务写入仍由 Node 与 SQLite 独占。** [#349](https://github.com/ithtelab/swan-ui/issues/349) 在临时站验证读取和恢复。联调入口的 119 个路径与方法组合中，只有 `GET /api/roadmap`、`GET /api/gallery` 和 `GET /api/popular` 由 Go 直读，其余 116 个交给同一 Node 进程。探针、页面和离线导入另计。独立 Go 包的测试通过不改变入口归属。
+**现站仍由 Node 处理，业务写入仍由 Node 与 SQLite 独占。** [#349](https://github.com/ithtelab/swan-ui/issues/349) 在临时站验证读取和恢复。联调入口的 122 个路径与方法组合中，只有 `GET /api/roadmap`、`GET /api/gallery` 和 `GET /api/popular` 由 Go 直读，其余 119 个交给同一 Node 进程。探针、页面和离线导入另计。独立 Go 包的测试通过不改变入口归属。
 
 ## 从仓库根目录复查
 

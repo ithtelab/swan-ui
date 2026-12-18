@@ -77,6 +77,23 @@ test('迁移保留未知日期和原顺序，收进多个收藏夹后取消收�
   assert.deepEqual(result.recent,['button','card','slider'])
 })
 
+test('收藏夹按 ID 上下移动，删除目录保留收藏、日期和其他目录中的同一条目',()=>{
+  const a={id:'a',name:'A',items:['shared','solo']}
+  const b={id:'b',name:'B',items:['shared']}
+  const state={saved:['solo','shared'],recent:[],_desk:{folders:[a,b],savedAt:{solo:5,shared:3}}}
+  const move=(state,folder,delta)=>editDesk(state,{action:'moveFolder',folder,delta},{},check)
+  for(const [folder,delta] of [['a',-1],['b',1],['all',1],['a',2],['a','1']])
+    assert.throws(()=>move(state,folder,delta))
+  const next=move(state,'a',1)
+  assert.deepEqual(next._desk.folders,[b,a])
+  assert.deepEqual(state._desk.folders,[a,b])
+  assert.deepEqual(move(next,'a',-1)._desk.folders,[a,b])
+  const result=editDesk(next,{action:'deleteFolder',folder:'a'},{},check)
+  assert.deepEqual(result.saved,state.saved)
+  assert.deepEqual(result._desk.savedAt,state._desk.savedAt)
+  assert.deepEqual(result._desk.folders,[b])
+})
+
 async function fixture(t,staticSite=false){
   const dir=await mkdtemp(join(tmpdir(),'swan-creation-test-'))
   if(staticSite) {

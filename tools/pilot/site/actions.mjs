@@ -33,7 +33,7 @@ export function actionPlan({ routes, counts }) {
     const denied = path !== '/api/reset' ? 401 : action === 'temporary' ? 410 : 400
     planned.set(key, { path, action, denied })
   }
-  check(planned.size === 148 && counts.actions === planned.size, 'COUNT')
+  check(planned.size === 151 && counts.actions === planned.size, 'COUNT')
   return planned
 }
 
@@ -44,7 +44,7 @@ export function coverage(plan, denied, passed) {
     check(passed.has(key), 'MISSING_SUCCESS')
     routes.add(path)
   }
-  check(plan.size===148 && denied.size===plan.size && passed.size===plan.size && routes.size===23, 'TOTAL')
+  check(plan.size===151 && denied.size===plan.size && passed.size===plan.size && routes.size===23, 'TOTAL')
   return { denied:denied.size, succeeded:passed.size, routes:routes.size }
 }
 

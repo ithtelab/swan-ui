@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { openLibrary } from '../src/snapshot-store.mjs'
 import { openMotion } from '../src/motion-store.mjs'
+import { createSignupMailbox } from './signup-mailbox.mjs'
 
 const root = await mkdtemp(join(tmpdir(), 'swan-ops-api-'))
 after(() => rm(root, { recursive:true, force:true, maxRetries:3 }))
@@ -29,7 +30,9 @@ const builtins = [
 
 async function fixture(t) {
   const dir = await mkdtemp(join(root, 'case-'))
+  const {signupDelivery,verification} = createSignupMailbox()
   const options = {
+    signupDelivery,
     publicOrigin:origin, webSources:'21st,motionsites', publicSources:'21st,motionsites',
     site:join(dir,'site'), dist:join(dir,'dist'), database:join(dir,'accounts.db'), opsFile:join(dir,'ops.db'),
     libraryFile:join(dir,'library.db'), motionFile:join(dir,'motion.db'),
@@ -98,7 +101,7 @@ async function fixture(t) {
   }
   const admin = client()
   const account = {name:'演练站长',password:randomUUID()}
-  await admin('/api/register',{data:account})
+  await admin('/api/register',{data:{...account,...await verification(admin)}})
   await admin('/api/admin/overview',{status:403})
   const cli = spawnSync(process.execPath,[join(import.meta.dirname,'../src/operations.mjs'),'bootstrap',account.name],{
     env:{...process.env,SWAN_DB:options.database,SWAN_OPS:options.opsFile},windowsHide:true,encoding:'utf8',
@@ -107,18 +110,18 @@ async function fixture(t) {
   assert.deepEqual(await admin('/api/me'),{user:null})
   const loggedIn = await admin('/api/login',{data:account})
   assert.equal(loggedIn.user.role,'owner')
-  return {admin,client,visitor:client(),restart,options}
+  return {admin,client,visitor:client(),restart,options,verification}
 }
 
 const update = (data,status=200) => ({method:'PATCH',data,status})
 
 test('公网运营 · 注册不授予管理权，站长可分配运营、停用和恢复用户，变更记录可追溯', async t => {
-  const {admin,visitor,client} = await fixture(t)
+  const {admin,visitor,client,verification} = await fixture(t)
   const payments=(await admin('/api/admin/readiness')).entries.find(entry=>entry.id==='payments')
   assert.equal(payments.href,'')
   const member = client()
   const data = {name:'测试运营',password:randomUUID()}
-  const {user} = await member('/api/register',{data})
+  const {user} = await member('/api/register',{data:{...data,...await verification(member)}})
   for (const section of ['overview','users','resources','audit','settings']) {
     await visitor('/api/admin/'+section,{status:401})
     await member('/api/admin/'+section,{status:403})
@@ -127,7 +130,8 @@ test('公网运营 · 注册不授予管理权，站长可分配运营、停用�
   const target = (await admin('/api/admin/users?q='+encodeURIComponent(data.name))).items[0]
   assert.equal(target.id,user.id)
   assert.ok(target.created && target.lastLogin)
-  assert.deepEqual(Object.keys(target).sort(),['created','disabled','id','lastLogin','name','role','saved','self'])
+  assert.deepEqual(Object.keys(target).sort(),['created','disabled','id','lastLogin','name','role','saved','self','uid'])
+  assert.equal(target.uid,2)
   await admin('/api/admin/users',update({id:user.id,role:'editor'}))
   assert.deepEqual(await member('/api/me'),{user:null})
   assert.equal((await member('/api/login',{data})).user.role,'editor')
@@ -203,7 +207,7 @@ test('公网运营 · 上下架同步更新六类资源、公开索引、多语�
 })
 
 test('公网运营 · 匿名访问按天聚合、合并语言路径，遵守 DNT、统计和注册开关，拒收后台及查询地址', async t => {
-  const {admin,visitor,options} = await fixture(t)
+  const {admin,visitor,options,verification} = await fixture(t)
   const visit = (path, mobile, start, status = 204, headers) =>
     visitor('/api/visit',{data:{path,mobile,start},status,headers})
   const stats = async () => (await admin('/api/admin/overview?days=90')).stats
@@ -234,10 +238,11 @@ test('公网运营 · 匿名访问按天聚合、合并语言路径，遵守 DNT
   await visit('/components/button',true,true)
   assert.equal((await stats()).views,2)
   const data = {name:'访客测试',password:randomUUID()}
+  await visitor('/api/register-code',{data:{address:'visitor@example.test'},status:403})
   await visitor('/api/register',{data,status:403})
   const open = {registration:true,analytics:true,announcement:''}
   await admin('/api/admin/settings',update(open))
-  await visitor('/api/register',{data})
+  await visitor('/api/register',{data:{...data,...await verification(visitor)}})
   await visit('/',false,true)
   assert.equal((await stats()).views,3)
   const log = await admin('/api/admin/audit?q='+encodeURIComponent('更新网站配置'))
@@ -280,9 +285,10 @@ test('使用统计仅接收固定栏目和动作，遵守 DNT、GPC 及全站关
 })
 
 test('账号切换 · 拒绝旧管理页的资源上下架、权限及网站设置操作，保持原有状态',async t=>{
-  const {admin,client}=await fixture(t)
+  const {admin,client,verification}=await fixture(t)
   const member=client()
-  const {user}=await member('/api/register',{data:{name:'第二个运营账号',password:randomUUID()}})
+  const data={name:'第二个运营账号',password:randomUUID(),...await verification(member)}
+  const {user}=await member('/api/register',{data})
   const before=await admin('/api/admin/settings')
   for(const account of ['',user.id]){
     const stale=data=>({...update(data,409),headers:{'x-swan-account':account}})
@@ -296,7 +302,7 @@ test('账号切换 · 拒绝旧管理页的资源上下架、权限及网站设�
 })
 
 test('邀请试运营 · 口令仅一次可见，失败不占名额，并发注册、过期和关闭均受服务端限制',async t=>{
-  const {admin,visitor,client,options,restart}=await fixture(t)
+  const {admin,visitor,client,options,restart,verification}=await fixture(t)
   const path='/api/admin/invitations'
   const settings='/api/admin/settings'
   const config={registration:true,announcement:'',analytics:true}
@@ -320,11 +326,28 @@ test('邀请试运营 · 口令仅一次可见，失败不占名额，并发注�
     assert.ok(!payload.includes(code)&&!payload.includes('digest')&&!payload.includes('"issued":'))
   }
   const testAccount={name:'邀请测试',password:randomUUID()}
-  const signup=(name,invitation,status=403)=>client()('/api/register',{data:{...testAccount,name,invitation},status})
+  async function prepareSignup(name,invitation) {
+    const call=client()
+    const data={...testAccount,name,invitation,...await verification(call,invitation)}
+    return status=>call('/api/register',{data,status})
+  }
+  async function signup(name,invitation,status=403) {
+    if(status===403){
+      const call=client()
+      const data={address:randomUUID()+'@example.test',invitation}
+      await call('/api/register-code',{data,status})
+      return call('/api/register',{data:{...testAccount,name,...data},status})
+    }
+    const submit=await prepareSignup(name,invitation)
+    return submit(status)
+  }
   for(const invalid of [null,undefined,'X'.repeat(20),'',{},7])await signup(testAccount.name,invalid)
   await signup('演练站长',code,409)
   assert.equal((await admin(path)).seats,1)
-  const results=await Promise.all(['新用户甲','新用户乙'].map(name=>signup(name,code.replaceAll('-',' ').toLowerCase(),[200,403])))
+  const invitation=code.replaceAll('-',' ').toLowerCase()
+  const applicants=await Promise.all(['新用户甲','新用户乙'].map(name=>prepareSignup(name,invitation)))
+  assert.equal((await admin(path)).seats,1)
+  const results=await Promise.all(applicants.map(submit=>submit([200,403])))
   assert.equal(results.filter(result=>result.user).length,1)
   assert.equal(results.filter(result=>result.error?.includes('邀请码')).length,1)
   assert.equal((await admin('/api/admin/users?q='+encodeURIComponent('新用户'))).items.length,1)

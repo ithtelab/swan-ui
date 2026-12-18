@@ -1,5 +1,5 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from '@/components/liquid-glass'
+import { useId, type KeyboardEvent } from 'react'
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from '@/components/liquid-glass'
 import type { Locale } from '../i18n'
 import { filterLabels, type FilterLabels } from './search-filter-labels'
 import type { DiscoveryFacet, DiscoveryFilters, FactOptions } from './search-filters'
@@ -8,7 +8,6 @@ export type DiscoveryDensity='a'|'b'
 
 type Props={
   locale:Locale
-  visual:ReactNode
   open:boolean
   onOpenChange:(open:boolean)=>void
   filters:DiscoveryFilters
@@ -55,18 +54,14 @@ export function DiscoveryFilterControls(props:Props){
   const summary=activeCount?`${t.advanced} · ${activeCount}`:t.advanced
   const failedText=activeCount>0&&(props.factsFiltered??true)?t.failedFiltered:t.failed
   return <>
-    <GlassButtonGroup size="sm" tempo="quick" className="sw-search-tools bg-surface text-foreground" aria-label={t.open}>
-      {props.visual}
-      <GlassButtonGroupSeparator />
-      <GlassButtonGroupItem id={trigger} className="sw-advanced-toggle" aria-expanded={open} aria-controls={id}
+    <button type="button" id={trigger} className="sw-advanced-toggle" aria-expanded={open} aria-controls={id}
         aria-label={summary} onClick={()=>onOpenChange(!open)} onKeyDown={escape}>
         <svg aria-hidden viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round">
           <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2.15"/><circle cx="13" cy="14" r="2.15"/>
         </svg>
         <span>{t.advanced}</span>
         {!!activeCount&&<b aria-hidden>{activeCount}</b>}
-      </GlassButtonGroupItem>
-    </GlassButtonGroup>
+    </button>
     <div id={id} className="sw-advanced" hidden={!open} data-density={density} role="region" aria-label={t.advanced}
       onKeyDown={escape}>
       {open&&<>
@@ -82,7 +77,7 @@ export function DiscoveryFilterControls(props:Props){
         </header>
         {(loading||failed)&&<div className={'sw-facts-status'+(failed?' is-failed':'')} role={failed?'alert':'status'}>
           <span>{failed?failedText:t.loading}</span>
-          {failed&&<GlassButton size="sm" onClick={retry}>{t.retry}</GlassButton>}
+          {failed&&<button type="button" className="sw-inline-retry" onClick={retry}>{t.retry}</button>}
         </div>}
         <div className="sw-advanced-groups">
           {groups.map(group=>{

@@ -38,7 +38,7 @@ test('both registers cover every task once, preserve actual site modes and agree
     register(guide('runtime-gate.en'), guide('recovery-drill.en')))
   assert.deepEqual(inventory.site.methods.filter(m => m.handler === 'go').map(m => m.method + ' ' + m.path).sort(),
     ['GET /api/gallery', 'GET /api/popular', 'GET /api/roadmap'])
-  assert.equal(inventory.site.methods.filter(m => m.handler === 'node').length, 116)
+  assert.equal(inventory.site.methods.filter(m => m.handler === 'node').length, 119)
   assert(inventory.domains.every(domain => domain.owner === 'Node'))
 })
 

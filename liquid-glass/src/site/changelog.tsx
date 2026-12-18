@@ -1,5 +1,5 @@
 import { SwanSelect } from '@/site/controls/choice'
-import { useHydrated, useNavigate } from '@tanstack/react-router'
+import { useHydrated, useLocation, useNavigate } from '@tanstack/react-router'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronRightIcon, FileTextIcon, Link02Icon } from '@hugeicons/core-free-icons'
 import { Fragment, useEffect, useMemo, useState } from 'react'
@@ -11,12 +11,12 @@ import { CATALOG, CHANGE_KINDS, RELEASES, changelogGroups, pageBySlug, type Chan
 
 import { Inline } from './chrome'
 import { Toc } from './doc-page'
-import { GLASS_PROJECT, REPO_URL, localizedPath, type Locale } from './i18n'
+import { GLASS_AUTHOR, GLASS_PROJECT, REPO_URL, brand, localizedPath, type Locale } from './i18n'
 import { DocLink } from './links'
 import { formatDate, KindPill } from './release'
 import { UI } from './ui'
 
-export type ChangelogSearch = { kind?: ChangeKind; c?: string }
+export type ChangelogSearch = { source?: 'glass'; kind?: ChangeKind; c?: string }
 const unfiltered: ChangelogSearch = {}
 
 type KitStatus = {
@@ -62,6 +62,7 @@ function KitSource({ locale }: { locale: Locale }) {
         className="inline-flex items-center gap-1.5 text-foreground hover:underline" target="_blank" rel="noreferrer">
         {GLASS_PROJECT} {source?.pin && <code>{source.pin.slice(0, 8)}</code>} ↗
       </a>
+      <span>© {GLASS_AUTHOR} · MIT</span>
       {status === 'update' && source?.latest && /^[a-f0-9]{40}$/.test(source.latest) ? (
         <a className="font-medium text-brand hover:underline" target="_blank" rel="noreferrer"
           href={`${REPO_URL}/compare/${source.pin}...${source.latest}`}>{t.update} ↗</a>
@@ -161,17 +162,54 @@ function Patches({ releases, locale }: { releases: Release[]; locale: Locale }) 
 }
 
 export function ChangelogPage({ locale, search: requested }: { locale: Locale; search: ChangelogSearch }) {
-  // The static document contains the complete timeline even on a filtered deep link.
-  const search = useHydrated() ? requested : unfiltered
+  // Legacy component filters and version permalinks lead to the upstream history.
+  const hydrated = useHydrated()
+  const hash = useLocation({ select: location => location.hash })
+  const search = hydrated ? requested : unfiltered
   const t = UI[locale].changelog
   const navigate = useNavigate()
   const filtering = !!(search.kind || search.c)
-  const set = (next: ChangelogSearch) => void navigate({ to: '.', search: next, replace: true, resetScroll: false })
+  const glass = search.source === 'glass' || filtering || (hydrated && /^v\d+\.\d+/.test(hash))
+  const source = glass ? 'glass' : 'site'
+  // The version list mounts after hydration, too late for native fragment scrolling.
+  useEffect(() => {
+    if (!hydrated || !glass || !/^v\d+\.\d+(?:\.\d+)?$/.test(hash)) return
+    const target = document.getElementById(hash)
+    if (!target) return
+    const group = target.closest('details') ?? target.querySelector('details')
+    if (group) group.open = true
+    let stopped = false
+    const stop = () => { stopped = true }
+    const align = () => {
+      if (!stopped && target.isConnected && location.hash === '#' + hash) {
+        const offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
+        const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0
+        const delta = target.getBoundingClientRect().top - Math.max(margin, offset + 16)
+        if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' })
+      }
+    }
+    const events = ['wheel', 'touchstart', 'keydown', 'pointerdown']
+    for (const event of events) window.addEventListener(event, stop, { once: true, passive: true })
+    const frame = requestAnimationFrame(() => {
+      align()
+      void document.fonts?.ready.then(align)
+    })
+    // Route restoration and the disclosure transition may finish after the first frame.
+    const checks = [150, 420, 850].map(delay => window.setTimeout(align, delay))
+    return () => {
+      stop()
+      checks.forEach(timer => window.clearTimeout(timer))
+      cancelAnimationFrame(frame)
+      for (const event of events) window.removeEventListener(event, stop)
+    }
+  }, [hydrated, glass, hash, filtering])
+  const releases = useMemo(() => RELEASES.filter(r => r.source === source), [source])
+  const set = (next: ChangelogSearch) => void navigate({ to: '.', search: next, hash: '', replace: true, resetScroll: false })
 
   const groups = useMemo(() => {
-    const visible = RELEASES.map((r) => ({ ...r, changes: r.changes.filter((c) => matches(c, search)) })).filter((r) => r.changes.length)
+    const visible = releases.map((r) => ({ ...r, changes: r.changes.filter((c) => matches(c, search)) })).filter((r) => r.changes.length)
     return changelogGroups(visible)
-  }, [search])
+  }, [search, releases])
 
   const toc = useMemo(
     () =>
@@ -185,11 +223,11 @@ export function ChangelogPage({ locale, search: requested }: { locale: Locale; s
 
   // How many changes each kind has under the component filter, and how many are shown.
   const counts = useMemo(() => {
-    const scoped = RELEASES.flatMap((r) => r.changes).filter((c) => !search.c || c.page === search.c)
+    const scoped = releases.flatMap((r) => r.changes).filter((c) => !search.c || c.page === search.c)
     const by = Object.fromEntries(CHANGE_KINDS.map((k) => [k, scoped.filter((c) => c.kind === k).length])) as Record<ChangeKind, number>
-    const total = RELEASES.reduce((n, r) => n + r.changes.length, 0)
+    const total = releases.reduce((n, r) => n + r.changes.length, 0)
     return { by, all: scoped.length, total, shown: groups.reduce((n, g) => n + g.releases.reduce((m, r) => m + r.changes.length, 0), 0) }
-  }, [search, groups])
+  }, [search, groups, releases])
 
   const chips = useMemo(() => (['all', ...CHANGE_KINDS] as const)
     .filter(k => k === 'all' || counts.by[k] || search.kind === k)
@@ -202,7 +240,7 @@ export function ChangelogPage({ locale, search: requested }: { locale: Locale; s
       </span>,
     })), [t, counts, search.kind])
   const clear = (
-    <GlassButton material="tinted" size="sm" tempo="quick" onClick={() => set({})} className="bg-surface px-3! text-muted-foreground hover:text-foreground">
+    <GlassButton material="tinted" size="sm" tempo="quick" onClick={() => set({ source: 'glass' })} className="bg-surface px-3! text-muted-foreground hover:text-foreground">
       {t.clear}
     </GlassButton>
   )
@@ -213,26 +251,28 @@ export function ChangelogPage({ locale, search: requested }: { locale: Locale; s
         <header className="flex flex-col gap-3 border-b border-border pb-8">
           <p className="font-mono text-caption text-muted-foreground">{UI[locale].docs.resources}</p>
           <h1 className="font-display text-[40px] leading-[1.05] tracking-[-0.01em] text-foreground">{t.title}</h1>
-          <p className="max-w-[60ch] text-lead text-muted-foreground">{t.description}</p>
-          <KitSource locale={locale} />
-          <div className="pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <GlassTabs aria-label={t.title} value={source}
+              options={[{ value: 'site', label: brand(locale) }, { value: 'glass', label: GLASS_PROJECT }]}
+              onValueChange={value => set(value === 'glass' ? { source: 'glass' } : {})} />
             <GlassButton asChild material="tinted" size="sm" tempo="quick" className="bg-surface text-foreground">
-              <a href={`${localizedPath('/changelog', locale)}.md`}>
+              <a href={`${localizedPath(glass ? '/liquid-glass-changelog' : '/changelog', locale)}.md`}>
                 <HugeiconsIcon icon={FileTextIcon} aria-hidden />
                 {t.markdown}
               </a>
             </GlassButton>
           </div>
+          {glass && <KitSource locale={locale} />}
         </header>
 
-        <div className="sticky top-16 z-10 -mx-2 flex flex-wrap items-center gap-2 bg-background/90 px-2 py-3 backdrop-blur-md">
+        {glass && <div className="sticky top-16 z-10 -mx-2 flex flex-wrap items-center gap-2 bg-background/90 px-2 py-3 backdrop-blur-md">
           <div className="sn-toolbar-rail">
             <GlassTabs size="sm" aria-label={t.filters} options={chips} value={search.kind ?? 'all'}
-              onValueChange={(v) => set({ ...search, kind: v === 'all' ? undefined : v })} />
+              onValueChange={(v) => set({ ...search, source: 'glass', kind: v === 'all' ? undefined : v })} />
           </div>
           <label>
             <span className="sr-only">{t.component}</span>
-            <SwanSelect aria-label={t.component} value={search.c ?? ''} onValueChange={value=> set({ ...search, c: value || undefined })}>
+            <SwanSelect aria-label={t.component} value={search.c ?? ''} onValueChange={value=> set({ ...search, source: 'glass', c: value || undefined })}>
               <option value="">{t.anyComponent}</option>
               {CATALOG.map((p) => (
                 <option key={p.slug} value={p.slug}>
@@ -250,7 +290,7 @@ export function ChangelogPage({ locale, search: requested }: { locale: Locale; s
             <NumberPop value={counts.shown} />
             {counts.shown === counts.total ? ` ${t.shown.unit}` : ` ${t.shown.of} ${counts.total} ${t.shown.unit}`}
           </p>
-        </div>
+        </div>}
 
         {groups.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
@@ -266,11 +306,9 @@ export function ChangelogPage({ locale, search: requested }: { locale: Locale; s
                 return (
                   <Fragment key={g.id}>
                     {g.releases.map((r, index) => {
-                      const latest = r.version === RELEASES[0].version
+                      const latest = r.anchor === releases[0].anchor
                       return (
                         <li key={r.anchor} id={r.anchor} className="relative scroll-mt-32 pb-14 pl-9 max-sm:scroll-mt-60">
-                          {/* Older shared URLs used an internal number for each site update. */}
-                          {g.source === 'site' && <span id={`v${r.version}`} aria-hidden className="absolute top-0 scroll-mt-32 max-sm:scroll-mt-60" />}
                           <span
                             aria-hidden
                             className={`absolute top-[9px] left-0 size-2.5 rounded-full ${latest ? 'bg-foreground shadow-[0_0_0_4px_var(--background)]' : 'bg-background shadow-[0_0_0_4px_var(--background),inset_0_0_0_6px_var(--border-strong)]'}`}
@@ -278,9 +316,9 @@ export function ChangelogPage({ locale, search: requested }: { locale: Locale; s
                           {index === 0 && g.source === 'site' && <span id={g.id} aria-hidden className="absolute top-0 scroll-mt-32 max-sm:scroll-mt-60" />}
                           <ReleaseHead r={r} locale={locale} latest={latest} />
                           {g.source === 'glass' && <p className="mt-2 max-w-[60ch] text-body leading-relaxed text-pretty text-foreground/80">{r.title[locale]}</p>}
-                          <div className="mt-6">
-                            <ChangeList changes={r.changes} locale={locale} />
-                          </div>
+                          {g.source === 'site' ? r.changes.map((c, i) => (
+                            <p key={i} className="mt-2 text-body leading-relaxed text-pretty text-muted-foreground">{c.text[locale]}</p>
+                          )) : <div className="mt-6"><ChangeList changes={r.changes} locale={locale} /></div>}
                         </li>
                       )
                     })}
@@ -308,7 +346,7 @@ export function ChangelogPage({ locale, search: requested }: { locale: Locale; s
           </ol>
         )}
       </article>
-      <Toc items={toc} locale={locale} />
+      <Toc key={source} items={toc} locale={locale} showSingle />
     </div>
   )
 }

@@ -24,7 +24,7 @@ const desk = id => Response.json(id ? {
 const rejected = status => new Response('', { status })
 
 // Exercise the actual request, workspace and folder form with synthetic data.
-async function fixture(hash = 'boards', locale = 'zh') {
+async function fixture(hash = 'boards', locale = 'zh', search = '?lang=' + locale) {
   let cursor = 0, nextRead = () => desk('a'), reply, libraryKey, tick, focused = true
   const slots = [], nodes = [], writes = [], reads = []
   const window = Object.assign(new EventTarget(), { scrollTo() {}, setInterval(fn) { tick = fn }, clearInterval() { tick = null } })
@@ -46,7 +46,7 @@ async function fixture(hash = 'boards', locale = 'zh') {
   const source = model + '\n' + workspace + '\n({ Workspace, api, renderLibrary: (() => {\n' + library + '\nreturn Library })() })'
   const { Workspace, api, renderLibrary } = runInNewContext(source, {
     ...components, fragment: 'fragment', Moon02Icon: '', Sun01Icon: '', Logout01Icon: '',
-    window, document, location: { hash: '#' + hash, search: '?lang=' + locale },
+    window, document, location: { hash: '#' + hash, search },
     URLSearchParams, DOMException, AbortController, siteWrite, brand, LOCALES, localeFromParam, localizedPath,
     UI: { [locale]: { lang: {}, typography: {}, nav: {} }, zh: { lang: {}, typography: {}, nav: {} } },
     personal: ['profile'], words, copyFor: () => ({}), boardWords: () => ({}), clearOtherDrafts() {},
@@ -136,6 +136,26 @@ async function fixture(hash = 'boards', locale = 'zh') {
     },
   }
 }
+
+test('从共享项目板进入关注页时清除项目板参数并保留语言', async () => {
+  const h = await fixture('boards', 'ja', '?lang=ja&board=demo')
+  assert.ok(h.find('PublicProjectBoard'))
+  for (const menu of ['Dock', 'MobileMenu']) {
+    assert.equal(h.find(menu).section, null)
+    assert.equal(h.find(menu).followingHref, '/ja/following')
+  }
+})
+
+test('工作台桌面和手机菜单直达独立关注页，登录失效后隐藏关注入口', async () => {
+  const h = await fixture('profile')
+  for (const menu of ['Dock', 'MobileMenu']) {
+    assert.equal(h.find(menu).section, null)
+    assert.equal(h.find(menu).followingHref, '/following')
+  }
+  await assert.rejects(h.write(rejected(401)), { status: 401 })
+  h.render()
+  for (const menu of ['Dock', 'MobileMenu']) assert.equal(h.find(menu).followingHref, undefined)
+})
 
 test('项目板和个人资料首次写入 401 就显示五语登录入口，登录后不重放写入', async () => {
   const alerts = new Set()

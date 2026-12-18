@@ -1,15 +1,17 @@
 import { isDeepStrictEqual } from 'node:util'
 import { migration } from './001.mjs'
+import { memberNumbers } from './002.mjs'
 import { fingerprint, sha256 } from './inventory.mjs'
 import { sealBatch } from './migrate.mjs'
 
 // Review a new migration explicitly, even when the target starts empty.
 const sql001 = 'c61f9ee3b175ef7d1918b3409ebf3cac3fa823b0c45ff2e94894d93a28579629'
+const sql002 = 'f959c1c61396847b5a0879eb76ebc836da577956029e159b6d6b24ad8bb0fd6d'
 
 // The trusted copy is derived once from the strictly verified staging restore.
 // Keep only values independent of the caller's mutable row and column arrays.
 export function baseline(inventory, batch) {
-  if (sha256(migration) !== sql001) throw new Error('unreviewed migration')
+  if (sha256(migration) !== sql001 || sha256(memberNumbers) !== sql002) throw new Error('unreviewed migration')
   const business = inventory.filter(t => t.schema === 'main' || t.schema === 'ops')
   const layout = batch.tables.map(({ rows, expected, ...table }) => table)
   if (!isDeepStrictEqual(layout, business)) throw new Error('unexpected table layout')
@@ -24,8 +26,8 @@ export function baseline(inventory, batch) {
   if (sealed.digest !== batch.digest || sealed.tables.some((table, i) =>
     !isDeepStrictEqual(table.expected, batch.tables[i].expected))) throw new Error('stale batch summary')
   return {
-    format: 1,
-    migration: { version: 1, digest: sql001 },
+    format: 2,
+    migrations: [{ version: 1, digest: sql001 }, { version: 2, digest: sql002 }],
     schema: fingerprint(inventory),
     digest: sealed.digest,
     tables: sealed.tables.map(t => ({ name: t.schema + '.' + t.name, ...t.expected })),
@@ -43,5 +45,5 @@ export function preflight(trusted, inventory, { manifest, batch }) {
 
 export async function checkMigration(db, trusted) {
   const { rows } = await db.query('SELECT version,digest FROM public.pilot_migrations ORDER BY version')
-  if (!isDeepStrictEqual(rows, [trusted.migration])) throw new Error('migration history mismatch')
+  if (!isDeepStrictEqual(rows, trusted.migrations)) throw new Error('migration history mismatch')
 }

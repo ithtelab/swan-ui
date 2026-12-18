@@ -1,3 +1,4 @@
+import { request } from './api'
 import { SwanSelect } from '@/site/controls/choice'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { useEffect, useRef, useState } from 'react'
@@ -14,29 +15,47 @@ function canManageTrust(props:{owner?:boolean;permissions?:readonly string[]}){
 
 const badgeNames={pending:'待审核',approved:'已认证',rejected:'未通过',revoked:'已撤销'}
 const badgeFilters=Object.entries({all:'全部',...badgeNames}).map(([value,label])=>({value,label}))
-type Application={updated:number;status:keyof typeof badgeNames;profile:Portrait;proof:string;note:string;reason:string;self:boolean}
+type Application={updated:number;status:keyof typeof badgeNames;profile:Portrait;proof:string;note:string;reason:string;self:boolean;canSelfReview:boolean;proofWork?:{id:string;version:number;title:string;status:'published'|'pending'}|null}
 type BadgeAction='approve'|'reject'|'revoke'
 const decisions={approve:'通过认证',reject:'退回申请',revoke:'撤销认证'}
 
+function ProofImage({application:a}:{application:Application}){
+  const [show,setShow]=useState(false)
+  const [image,setImage]=useState('')
+  useEffect(()=>{
+    if(!show)return
+    let alive=true
+    void request<{image:string}>('/api/admin/badges?image='+encodeURIComponent(a.profile.handle)+'&updated='+a.updated)
+      .then(data=>{if(alive)setImage(data.image)}).catch(()=>{if(alive)setImage('error')})
+    return ()=>{alive=false}
+  },[show,a.profile.handle,a.updated])
+  return <>
+    <button type="button" className="pm-link" onClick={()=>{setImage('');setShow(true)}}>查看作品截图</button>
+    {show&&<Dialog title="作品截图" wide onClose={()=>setShow(false)}>
+      {image.startsWith('data:image/webp;base64,')?<img src={image} alt="申请人上传的作品截图" className="mx-auto max-h-[70dvh] max-w-full object-contain"/>:
+        <p role="status">{image?'截图已更新或不可用，请刷新后重试。':'正在加载截图…'}</p>}
+    </Dialog>}
+  </>
+}
+
 export function Badges(props:Management){
   const canManage=canManageTrust(props)
-  const manageable=useRef(canManage)
-  manageable.current=canManage
   const {data,wait,busy,issue,submit,clear}=useDesk<{items:Application[]}>(props,'badges')
   const [current,select]=useState<{a:Application;action:BadgeAction}>()
+  const selfReview=props.owner&&data?.items.find(a=>a.self&&a.canSelfReview===true)
+  const mayReview=(a:Application)=>canManage&&(!a.self||!!selfReview&&selfReview.profile.handle===a.profile.handle&&selfReview.updated===a.updated)
+  const manageable=useRef(mayReview)
+  manageable.current=mayReview
+  const canSubmit=current&&mayReview(current.a)
   const [filter,scope]=useState('all')
-  const commit=(body:object,label:string,done?:()=>void)=>{
-    if(!manageable.current)return Promise.resolve()
-    return submit(body,label,done)
-  }
   const choose=(a?:Application,action?:BadgeAction)=>{
-    if(a&&action&&!manageable.current)return
+    if(a&&action&&!manageable.current(a))return
     clear();select(a&&action?{a,action}:undefined)
   }
   useEffect(()=>{
-    if(canManage)return
+    if(canSubmit)return
     if(current){clear();select(undefined)}
-  },[canManage,current])
+  },[canSubmit,current])
   const list=data?.items.filter(a=>filter==='all'||a.status===filter)||[]
   return <>
     <div className="pm-head"><div><h2>设计师认证</h2><p>核对本人主页与作品归属。证明材料只对审核人员可见。</p></div>
@@ -51,20 +70,22 @@ export function Badges(props:Management){
         <Photo profile={p} size={45}/>
         <div><ViewLink href={'/community?author='+p.handle}>{p.nickname}</ViewLink>
           <p>{dateTime(a.updated)}</p></div>
-        <div className="pm-proof"><p>{a.note}</p><ViewLink href={a.proof}>查看证明材料</ViewLink>{a.reason&&<p>{a.reason}</p>}</div>
+        <div className="pm-proof">{a.note&&<p>{a.note}</p>}{a.proof==='image'?<ProofImage key={a.updated} application={a}/>:a.proofWork?<ViewLink href={'/admin#review/'+a.proofWork.status+'/'+a.proofWork.id+'/'+a.proofWork.version}>站内作品 · {a.proofWork.title}</ViewLink>
+          :a.proof?.startsWith('work:')?<p>作品已变更或撤回，请退回补充</p>:a.proof?<ViewLink href={a.proof}>查看证明材料</ViewLink>:<p>站长直接认证</p>}{a.reason&&<p>{a.reason}</p>}</div>
         <Pill tone={a.status==='pending'?'open':a.status==='approved'?'ok':'quiet'}>{badgeNames[a.status]}</Pill>
-        <div className="pm-actions">{!canManage?<span className="pm-readonly-tag">只读</span>:a.self?<small>需他人复核</small>:a.status==='pending'?<>
+        <div className="pm-actions">{!canManage?<span className="pm-readonly-tag">只读</span>:!mayReview(a)?<small>须由其他审核员处理</small>:a.status==='pending'?<>
           <button type="button" onClick={()=>choose(a,'reject')}>退回</button>
-          <button type="button" className="pm-link" onClick={()=>choose(a,'approve')}>通过认证</button></>:a.status==='approved'?<button type="button" onClick={()=>choose(a,'revoke')}>撤销认证</button>:null}</div>
+          <button type="button" className="pm-link" disabled={a.proofWork===null} onClick={()=>choose(a,'approve')}>通过认证</button></>:a.status==='approved'?<button type="button" onClick={()=>choose(a,'revoke')}>撤销认证</button>:null}</div>
       </section>})}</div>:<None>这个状态下没有申请</None>}
-    {canManage&&current&&<Dialog title={decisions[current.action]} onClose={()=>{if(!busy)choose()}}>
+    {canSubmit&&current&&<Dialog title={decisions[current.action]} onClose={()=>{if(!busy)choose()}}>
       <form className="sp-form" onSubmit={e=>{
-        if(!manageable.current){e?.preventDefault();return}
-        void commit({...fields(e),action:current.action,handle:current.a.profile.handle,updated:current.a.updated},'认证结果已送达消息中心',()=>choose())
+        if(!manageable.current(current.a)){e?.preventDefault();return}
+        void submit({...fields(e),action:current.action,handle:current.a.profile.handle,updated:current.a.updated},'认证结果已送达消息中心',()=>choose())
       }}>
         <b>{current.a.profile.nickname}</b>
+        {current.a.self&&<p>你正在审核自己的设计师认证，确认后将记录为站长自审。</p>}
         <label>审核意见<textarea name="reason" maxLength={340} required={current.action!=='approve'} placeholder="告知设计师审核结果或需要补充的材料"/></label>
-        {issue}<FormActions busy={busy} cancel={()=>choose()} confirm={decisions[current.action]}/>
+        {issue}<FormActions busy={busy} cancel={()=>choose()} confirm={(current.a.self?'确认':'')+decisions[current.action]}/>
       </form></Dialog>}
   </>
 }

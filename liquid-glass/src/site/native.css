@@ -33,6 +33,11 @@
 .sn-toolbar-rail::-webkit-scrollbar { display:none }
 .sn-toolbar-rail > [role=toolbar], .sn-toolbar-rail > [role=radiogroup] { flex:none }
 .sn-toolbar-rail [role=toolbar] :is(a,button):focus-visible { outline-offset:-2px }
+/* A tab strip can be wider than its rail. Allow swipes starting on a tab
+   to pan either the strip or the page, even with the lens's inline pan-y. */
+@media (pointer:coarse) {
+  .sn-toolbar-rail > [role=radiogroup] { touch-action:manipulation !important }
+}
 .sn-button {
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   vertical-align:middle;min-height:36px;min-width:0;padding:7px 15px;

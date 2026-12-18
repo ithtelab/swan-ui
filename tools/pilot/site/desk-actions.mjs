@@ -39,6 +39,14 @@ export async function deskActions({ author, other, guest, check }) {
   const renamed = await edit('rename', { folder, name: '控件' })
   check(same(renamed.folders, contents('控件', both)), 'DESK_RENAME')
 
+  const second = await edit('newFolder', { name: '临时目录' })
+  const extra = second.folders[0].id
+  check(extra && extra !== folder && second.folders[1].id === folder, 'DESK_SECOND_FOLDER')
+  await edit('moveFolder', { folder, delta: 1 }, 400)
+  const moved = await edit('moveFolder', { folder, delta: -1 })
+  check(same(moved.folders, [renamed.folders[0], second.folders[0]]), 'DESK_MOVE_FOLDER')
+  await edit('deleteFolder', { folder: extra })
+
   const theirs = await other(path)
   check(same(theirs.folders, peer.folders) && !theirs.folders.some(row => row.id === folder), 'DESK_ISOLATION')
   await other(path, { action: 'rename', folder, name: '跨账号编辑' }, 404)

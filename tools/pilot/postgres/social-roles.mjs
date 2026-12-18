@@ -46,6 +46,18 @@ async function projections(db) {
         WHERE owner=a.id AND creator=legacy.creator ORDER BY published DESC,id LIMIT 1) credit ON p.owner IS NULL
       WHERE coalesce(s.disabled,0)=0 AND NOT EXISTS(SELECT FROM ops.deletion_requests WHERE owner=a.id)
         AND (a.id=${scoped} OR coalesce(g.visibility,'public')='public');
+    -- A separate private projection exposes only the signed-in creator's
+    -- eligible work references. Never grant direct access to submission rows.
+    CREATE VIEW ops.social_proof_works WITH (security_barrier=true) AS
+      SELECT w.id,w.version,w.status,w.summary->>'title' AS title,w.updated
+      FROM ops.works w JOIN ops.social_active a ON a.id=w.owner
+      WHERE w.owner=${scoped} AND w.status IN ('pending','published')
+        AND w.summary->>'origin'<>'find'
+        AND NOT EXISTS (SELECT FROM ops.hidden h WHERE h.id=w.id);
+    CREATE VIEW ops.social_badge WITH (security_barrier=true) AS
+      SELECT b.status,CASE WHEN b.proof ILIKE 'data:image/webp;base64,%' THEN 'image' ELSE b.proof END AS proof,
+        b.note,b.reason,b.updated
+      FROM ops.badges b JOIN ops.social_active a ON a.id=b.owner WHERE b.owner=${scoped};
     CREATE VIEW ops.social_albums WITH (security_barrier=true) AS
       SELECT a.owner,a.id,a.title,a.blurb,a.items,a.updated,coalesce(m.visibility,'public') AS visibility
       FROM ops.albums a JOIN ops.social_people p ON p.owner=a.owner
@@ -120,7 +132,7 @@ async function grant(db, owner) {
       UPDATE(nickname,bio,url,theme,updated) ON ops.profiles TO ${user};
     GRANT SELECT(owner,layout,pinned,skills,links,visibility,updated), INSERT(owner,layout,pinned,skills,links,visibility,updated),
       UPDATE(layout,pinned,skills,links,visibility,updated) ON ops.profile_growth TO ${user};
-    GRANT SELECT(owner,status,proof,note,reason,updated) ON ops.badges TO ${user};
+    GRANT SELECT ON ops.social_proof_works,ops.social_badge TO ${user};
     GRANT SELECT, INSERT(follower,target,since), DELETE ON ops.follows TO ${user};
     GRANT SELECT(target,actor,kind,sent,xmin), INSERT(target,actor,kind,sent), UPDATE(sent) ON ops.social_notices TO ${user};
     GRANT SELECT, INSERT(owner,kind,label,text,target,sent), UPDATE(opened), DELETE ON ops.inbox TO ${user};
@@ -132,7 +144,7 @@ async function grant(db, owner) {
     for (const sql of [
       'CREATE TEMP TABLE forbidden(id int)', 'CREATE TABLE public.forbidden(id int)',
       'SELECT login FROM main.accounts', 'SELECT state FROM main.accounts', 'SELECT password_hash FROM main.accounts',
-      'SELECT address FROM ops.emails', 'SELECT code FROM ops.editions', 'SELECT summary FROM ops.works',
+      'SELECT proof FROM ops.badges', 'SELECT address FROM ops.emails', 'SELECT code FROM ops.editions', 'SELECT summary FROM ops.works',
       'SELECT avatar FROM ops.profiles','SELECT cover FROM ops.profile_growth','SELECT token_hash FROM ops.deletion_requests',
       'DELETE FROM main.sessions WHERE false', 'UPDATE ops.people SET disabled=0 WHERE false',
       'UPDATE ops.settings SET registration=0 WHERE false','UPDATE ops.inbox SET text=text WHERE false',
@@ -145,7 +157,7 @@ async function grant(db, owner) {
     }
     for (const sql of [
       'SELECT id FROM main.accounts WHERE id<>$1', 'SELECT id FROM ops.people WHERE id<>$1',
-      'SELECT account FROM main.sessions WHERE account<>$1', 'SELECT proof FROM ops.badges WHERE owner<>$1',
+      'SELECT account FROM main.sessions WHERE account<>$1',
       'SELECT text FROM ops.inbox WHERE owner<>$1', 'UPDATE ops.inbox SET opened=1 WHERE owner<>$1',
       'DELETE FROM ops.inbox WHERE owner<>$1', 'DELETE FROM ops.follows WHERE follower<>$1',
       'UPDATE ops.profiles SET updated=1 WHERE owner<>$1',

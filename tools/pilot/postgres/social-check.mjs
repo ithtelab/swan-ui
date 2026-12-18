@@ -62,7 +62,15 @@ async function runCases(db,go,ref) {
   await step('',inbox,401)
   await step('',follow,401)
   await step('author',page)
-  await step('author',network)
+  const own = await step('author',network)
+  assert.equal(own.badge.proof, 'image')
+  assert.deepEqual(own.proofWorks, [
+    {id:'sw-'+'5'.repeat(20),version:2,status:'pending',title:'pending'},
+    {id:live,version:2,status:'published',title:'published'},
+  ])
+  const peer = await step('fan',network)
+  assert.equal(peer.badge, null)
+  assert.deepEqual(peer.proofWorks, [])
   await step('author',follow,400)
   await step('fan',{action:'follow',handle:author},400)
   await step('fan',follow,409,{expected:'author'})

@@ -10,8 +10,9 @@ export function memberAdmin(ctx,life,market) {
   const contact=owner=>get('SELECT address,verified FROM ops.emails WHERE owner=?',owner)
   const sessions=owner=>get('SELECT COUNT(*) n,MAX(expires) latest FROM main.sessions WHERE account=? AND expires>?',owner,Date.now())
   const planFlags=(ends,refund,now)=>!ends?refund?'refunded':'none':ends<=now?'expired':ends-now<=7*day?'soon':'active'
-  const current=account=>get(`SELECT a.id,a.name,COALESCE(p.role,'user') role,p.disabled,p.created,p.lastLogin,a.salt,
-    COALESCE(json_array_length(a.state,'$.saved'),0) saved FROM main.accounts a LEFT JOIN ops.people p ON p.id=a.id WHERE a.id=?`,account)
+  const source=ops.memberSource
+  const current=account=>get(`SELECT ${source.uid}a.id,a.name,COALESCE(p.role,'user') role,p.disabled,p.created,p.lastLogin,a.salt,
+    COALESCE(json_array_length(a.state,'$.saved'),0) saved ${source.from} WHERE a.id=?`,account)
   const empty={ends:null,refund:null,refunding:0}
   // The list groups orders and settlements once per query. Avoid serializing
   // full account state or issuing per-person lookups on the table path.
@@ -36,9 +37,9 @@ export function memberAdmin(ctx,life,market) {
   const money=demo?`buyers.ends,buyers.refund,buyers.refunding,COALESCE(buyers.spent,0) spent,
     COALESCE(sales.cleared,0)-COALESCE(outflow.reserved,0) balance,COALESCE(sales.hold,0) hold,
     COALESCE(outflow.pending,0) pending`:'NULL ends,NULL refund,NULL refunding,NULL spent,NULL balance,NULL hold,NULL pending'
-  const ledger=`(SELECT a.id,a.rowid AS serial,a.name,a.login,COALESCE(p.role,'user') role,COALESCE(p.disabled,0) disabled,
+  const ledger=`(SELECT ${source.uid}a.id,a.rowid AS serial,a.name,a.login,COALESCE(p.role,'user') role,COALESCE(p.disabled,0) disabled,
     p.created,p.lastLogin,${money}
-    FROM main.accounts a LEFT JOIN ops.people p ON p.id=a.id ${joins}) dir`
+    ${source.from} ${joins}) dir`
   function plan(row,now) {
     const ends=row.ends||null
     // A refunded renewal can follow an old expired subscription.
@@ -55,8 +56,7 @@ export function memberAdmin(ctx,life,market) {
     const dir=order(sort==='name'?'asc':'desc')
     const filter=one('plan',['active','soon','expired','none','refunded'])
     const cash=one('wallet',['credit','pending','hold','debt','spent'])
-    const terms=[],values=[]
-    if(q){terms.push('(instr(dir.login,?) OR instr(dir.id,?))');values.push(q,q)}
+    const {terms,values,priority,sortValues}=source.search(q,true)
     if(state){terms.push('dir.disabled=?');values.push(Number(state==='disabled'))}
     if(group){terms.push('dir.role=?');values.push(group)}
     const where=terms.length?' WHERE '+terms.join(' AND '):''
@@ -73,11 +73,11 @@ export function memberAdmin(ctx,life,market) {
     if(cash)terms.push({credit:'balance>0',pending:'pending>0',hold:'hold>0',debt:'balance<0',spent:'spent>0'}[cash])
     const match=terms.length?' WHERE '+terms.join(' AND '):''
     const total=!filter&&!cash?count.total:get('SELECT COUNT(*) n FROM '+ledger+match,...values).n
-    const fields='id,name,role,disabled,created,lastLogin,ends,refund,refunding,balance,pending,spent,hold'
+    const fields=(source.uid?'uid,':'')+'id,name,role,disabled,created,lastLogin,ends,refund,refunding,balance,pending,spent,hold'
     const stmt=db.prepare(`SELECT ${fields},(SELECT COALESCE(json_array_length(state,'$.saved'),0)
       FROM main.accounts WHERE id=dir.id) saved FROM ${ledger}${match}
-      ORDER BY dir.${column} ${dir} NULLS LAST,serial DESC LIMIT ? OFFSET ?`)
-    const result=paginate(total,offset=>stmt.all(...values,Number(params.get('size')||10),offset))
+      ORDER BY ${priority}dir.${column} ${dir} NULLS LAST,serial DESC LIMIT ? OFFSET ?`)
+    const result=paginate(total,offset=>stmt.all(...values,...sortValues,Number(params.get('size')||10),offset))
     result.items=result.items.map(({refunding,refund,ends,disabled,...row})=>({...row,disabled:!!disabled,self:actor.id===row.id,
       membership:plan({refunding,refund,ends},now)}))
     return {...result,now,demo,counts:count}
@@ -100,16 +100,41 @@ export function memberAdmin(ctx,life,market) {
     const plans=demo?rows(`SELECT duration,paid,ends,returned,state FROM ops.orders WHERE kind='plan' AND paid IS NOT NULL
       AND buyer=? ORDER BY paid DESC LIMIT 3`,id):[]
     const access=life.temporary.access(id)
-    const revision=signature([id,publicInfo.role,disabled,salt,email,session,backup,ctx.config('mailStatus').generation,access])
+    const badge=get('SELECT status,updated FROM ops.badges WHERE owner=?',id)
+    const revision=signature([id,publicInfo.role,disabled,salt,email,session,backup,ctx.config('mailStatus').generation,access,badge])
+    const canCertify=!disabled&&ops.role(actor.id)==='owner'
     return {...publicInfo,disabled:!!disabled,self:id===actor.id,now,demo,canIssueTemporary:id!==actor.id&&access!==null,
       membership:plan(paid,now),plans,funds:funds&&{...funds,spent:paid.spent,returned:paid.returned},
-      certified:certified(id),verified:email?.verified||null,sessions:session.n,
+      canCertify,badgeStatus:badge?.status,certified:certified(id),verified:email?.verified||null,sessions:session.n,
       recovery:{...backup,delivery:!!email&&life.policy().email},revision}
   }
   async function manage(actor,body,params,member){
     role(actor,true)
     if(!body)return detail(actor,params.get('id'))
     const {id,action,revision}=body
+    if(action==='certify'||action==='uncertify')return tx(()=>{
+      const by=member()
+      role(by,true)
+      check(by.id===actor.id&&ops.role(by.id)==='owner','仅站长可操作。',403)
+      check(body.confirmed===true&&Object.keys(body).every(k=>['id','action','revision','confirmed'].includes(k)),'请确认认证操作。')
+      const state=detail(by,id)
+      check(state.canCertify,'无法为已停用的用户变更认证。',403)
+      const grant=action==='certify'
+      check(state.revision===revision&&state.certified!==grant,'用户或认证信息已更新，请重新打开用户详情。',409)
+      const label=grant?'站长直接授予设计师认证':'站长撤销设计师认证'
+      const now=Date.now()
+      if(grant){
+        // Preserve submitted evidence if the owner confirms an existing request.
+        run(`INSERT INTO ops.badges(owner,status,proof,note,reason,updated,reviewer) VALUES(?,'approved','','','',?,?)
+          ON CONFLICT(owner) DO UPDATE SET status='approved',reason='',updated=excluded.updated,reviewer=excluded.reviewer`,id,now,by.id)
+      }else{
+        run("UPDATE ops.badges SET status='revoked',reason=?,updated=?,reviewer=? WHERE owner=?",label,now,by.id,id)
+      }
+      audit(by,label,state.name,'用户管理 · '+(state.self?'站长本人':'用户')+' · '+id)
+      notify(id,'account',grant?'已获得设计师认证':'设计师认证已撤销',label,'#profile')
+      ctx.change()
+      return detail(by,id)
+    })
     check(['send','authorize','cancel','signOut','temporary'].includes(action),'请选择可用操作。')
     const proof=action==='authorize'||action==='temporary'
     check(Object.keys(body).every(k=>['id','action','revision'].includes(k)||

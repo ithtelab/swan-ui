@@ -99,7 +99,7 @@ export function network(ctx) {
   const publicProfile=id=>!!id&&active(id)&&visible(id)
   const picturePath=p=>p?.picture?'/api/avatar/'+p.handle+'?v='+p.updated:''
   const photo=(id,privateView=false)=>privateView||publicProfile(id)?picturePath(profileFor(id)):''
-  const badge=id=>get('SELECT status,proof,note,reason,updated FROM ops.badges WHERE owner=?',id)||null
+  const badge=id=>get("SELECT status,CASE WHEN proof LIKE 'data:image/webp;base64,%' THEN 'image' ELSE proof END proof,note,reason,updated FROM ops.badges WHERE owner=?",id)||null
   const staff=actor=>!!actor?.id&&active(actor.id)&&(
     ctx.roles?.can?.(actor.id,'review.decide')||ctx.roles?.can?.(actor.id,'support.manage')||
     ['editor','owner'].includes(ops.role(actor.id)))
@@ -338,9 +338,21 @@ export function network(ctx) {
     const works=[...visible.values()].sort((a,b)=>b.saved-a.saved)
     return {works,series,total:works.reduce((n,w)=>n+w.saved,0),followers:followerCount(owner)}
   }
+  function proofWorks(owner) {
+    return rows(`SELECT id,version,status,json_extract(summary,'$.title') AS title FROM ops.works w
+      WHERE owner=? AND status IN ('pending','published') AND json_extract(summary,'$.origin')<>'find'
+      AND NOT EXISTS(SELECT 1 FROM ops.hidden h WHERE h.id=w.id) ORDER BY updated DESC`,owner)
+  }
+  function resolveProof(owner,proof){
+    const [,id,version]=/^work:(sw-[0-9a-f]{20}):(\d+)$/.exec(proof)||[]
+    if(!id)return
+    // Approval of an unchanged pending submission increments its version once.
+    return proofWorks(owner).find(w=>w.id===id&&(w.version===Number(version)||
+      (w.status==='published'&&w.version===Number(version)+1)))
+  }
   function data(owner) {
     const works=decorate(published(owner))
-    return {profile:summary(owner,null,true)||null,badge:badge(owner),growth:growthFor(owner),
+    return {profile:summary(owner,null,true)||null,badge:badge(owner),proofWorks:proofWorks(owner),growth:growthFor(owner),
       followers:followerCount(owner),following:followList(owner),feed:feedFor(owner),
       albums:albums(owner,works,false),works,collections:publicCollections(owner,owner,true),
       challengeEntries:challengeList(owner,owner,false)}
@@ -528,10 +540,24 @@ export function network(ctx) {
       }else run('DELETE FROM ops.follows WHERE follower=? AND target=?',id,owner)
       return publicPage(body.handle,actor)
     }else if(action==='apply'){
+      let screenshot
+      if(body.proofImage!==undefined){
+        check(!body.proof&&body.workId===undefined&&body.proofImage,'请只选择一种作品证明。')
+        check(profileFor(id),'请先保存公开主页。',409)
+        screenshot=await cleanProfileImage(body.proofImage,'proof',check)
+        check(member().id===id,'请重新登录。',401)
+      }
       check(profileFor(id),'请先保存公开主页。',409)
       const current=badge(id)
       check(!current||['rejected','revoked'].includes(current.status),'已有申请或认证。',409)
-      const proof=link(body.proof,true),note=text(body.note,480,true)
+      let proof
+      if(body.workId!==undefined){
+        check(!body.proof&&typeof body.workId==='string'&&['number','string'].includes(typeof body.workVersion),'请只选择一种作品证明。')
+        const work=proofWorks(id).find(w=>w.id===body.workId&&String(w.version)===String(body.workVersion))
+        check(work,'作品不可用或已更新，请重新选择本人提交的作品。',409)
+        proof='work:'+work.id+':'+work.version
+      }else proof=screenshot?webpUrl(screenshot):link(body.proof,true)
+      const note=text(body.note,480,true)
       run("INSERT OR REPLACE INTO ops.badges VALUES(?,'pending',?,?,'',?,NULL)",id,proof,note,Date.now())
     }else if(action==='collectionSave'||action==='collectionRemove'){
       tx(()=>{ownCollection(actor,body);change()})
@@ -612,26 +638,36 @@ export function network(ctx) {
     }else check(false,'不支持的创作者操作。')
     return data(id)
   }
-  function badges(actor,body){
+  function badges(actor,body,params){
     role(actor)
+    const isOwner=ops.role(actor.id)==='owner'
+    if(!body&&params?.has('image')){
+      const owner=byHandle(params.get('image'))
+      const row=owner&&active(owner)&&get('SELECT proof,updated FROM ops.badges WHERE owner=?',owner)
+      check(row&&String(row.updated)===params.get('updated')&&row.proof.startsWith('data:image/webp;base64,'),'截图已更新或不可用。',404)
+      return {image:row.proof}
+    }
     if(body)tx(()=>{
       const owner=byHandle(body.handle),record=owner&&badge(owner)
       check(record&&active(owner),'找不到申请。',404)
-      check(owner!==actor.id,'不能审核自己的认证申请。',403)
+      check(owner!==actor.id||isOwner,'本人申请须由其他审核员处理。',403)
       const status={approve:'approved',reject:'rejected',revoke:'revoked'}[body.action]
       check(typeof status==='string'&&record.updated===body.updated&&
         (status==='revoked'?record.status==='approved':record.status==='pending'),'申请有变化，请刷新。',409)
+      if(status==='approved'&&record.proof.startsWith('work:'))
+        check(resolveProof(owner,record.proof),'作品已变更或撤回，请退回申请并请作者重新选择。',409)
       const reason=text(body.reason,340,status!=='approved')
       run('UPDATE ops.badges SET status=?,reason=?,updated=?,reviewer=? WHERE owner=?',status,reason,Date.now(),actor.id,owner)
       const label={approved:'认证设计师申请通过',rejected:'设计师认证需补充',revoked:'认证标记已撤销'}[status]
       notify(owner,'account',label,reason,'#profile')
-      audit(actor,label,body.handle,reason)
+      audit(actor,owner===actor.id?'站长自审 · '+label:label,body.handle,reason)
       change()
     })
-    return {items:rows("SELECT * FROM ops.badges ORDER BY (status='pending') DESC,updated DESC").map(row=>{
+    return {items:rows("SELECT owner,status,CASE WHEN proof LIKE 'data:image/webp;base64,%' THEN 'image' ELSE proof END proof,note,reason,updated,reviewer FROM ops.badges ORDER BY (status='pending') DESC,updated DESC").map(row=>{
       const {owner,reviewer,...info}=row,profile=summary(owner,null,true)
       if(profile&&owner!==actor.id&&!visible(owner))profile.avatar=''
-      return profile?{...info,profile,self:owner===actor.id}:null
+      const proofWork=info.proof.startsWith('work:')?resolveProof(owner,info.proof)??null:undefined
+      return profile?{...info,profile,proofWork,self:owner===actor.id,canSelfReview:owner===actor.id&&isOwner}:null
     }).filter(Boolean)}
   }
   function messages(id,body) {

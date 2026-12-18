@@ -19,7 +19,9 @@ process.env.SWAN_ASSET_DIR = join(import.meta.dirname, '../dist/launch-check-ass
 const { createSwanServer } = await import('../server.mjs')
 const site = join(import.meta.dirname, '../../liquid-glass/.output/public')
 const hasFilm = existsSync(join(site, 'film/swan-ui.mp4'))
+let verification
 const server = createSwanServer({
+  signupDelivery:async(address,code)=>{assert.equal(address,'test@example.org');verification=code},
   site, publicOrigin: origin, database: ':memory:', libraryFile: ':memory:', motionFile: ':memory:',
   opsFile: ':memory:',
   webSources: '', publicSources: '',
@@ -81,7 +83,7 @@ try {
   for (const lang of languages) {
     const base = lang === 'zh' ? '' : '/' + lang
     homepages.add(base || '/')
-    for (const path of ['', '/components', '/inspiration', '/sites', '/community', '/privacy', '/copyright', '/docs/ai', '/ai/guide', '/ai/llms', '/ai/llms-full']) {
+    for (const path of ['', '/components', '/inspiration', '/sites', '/community', '/privacy', '/copyright', '/thanks', '/docs/ai', '/ai/guide', '/ai/llms', '/ai/llms-full']) {
       const target = origin + ((base + path) || '/')
       assert.ok(pages.has(target), 'Not listed in sitemap: ' + target)
     }
@@ -126,7 +128,8 @@ try {
     '/api/admin/today','/api/admin/readiness','/api/admin/feedback','/api/admin/features','/api/admin/engagement']) await check(path,{status:401})
   const policy=await json('/api/policy')
   assert.equal(policy.demo,false)
-  assert.equal(policy.email,false)
+  assert.equal(policy.signupEmail,true)
+  assert.equal(policy.email,true)
   const live=await json('/api/discover')
   assert.ok(live.items.length>=6)
   assert.equal(live.feature,null)
@@ -142,7 +145,10 @@ try {
     await check('/api/login',{headers:registrationHeaders,body:JSON.stringify({preview}),status:400})
   }
   await check('/api/register',{headers:registrationHeaders,body:JSON.stringify(action),status:400})
-  const signed=await check('/api/register',{headers:registrationHeaders,body:JSON.stringify({...action,consent:policy.version})})
+  const fields={...action,consent:policy.version,address:'test@example.org'}
+  await check('/api/register',{headers:registrationHeaders,body:JSON.stringify(fields),status:400})
+  await check('/api/register-code',{headers:registrationHeaders,body:JSON.stringify({address:fields.address})})
+  const signed=await check('/api/register',{headers:registrationHeaders,body:JSON.stringify({...fields,code:verification})})
   assert.match(signed.headers['set-cookie'][0],/; Secure/i)
   const auth={cookie:signed.headers['set-cookie'][0].split(';')[0]}
   await check('/api/market',{headers:auth,status:403})

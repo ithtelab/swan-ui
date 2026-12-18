@@ -11,6 +11,7 @@ import { generateAiFiles } from './scripts/ai-files'
 import { localizedDemos } from './scripts/localized-demos'
 import { asyncGlass } from './scripts/async-glass'
 import { PAGES } from './src/docs/content'
+import { people } from './src/site/thanks-people'
 import { routes } from './src/site/collection/catalog'
 import { readerPages } from './src/site/ai-pages'
 import { LOCALES, SWAN_ORIGIN, localizedPath } from './src/site/i18n'
@@ -21,8 +22,15 @@ const hasFilm = ['mp4', 'webp', ...LOCALES.map(locale => locale + '.vtt')].every
   return file?.isFile() && file.size > 0
 })
 
+// A public clone has no portraits. Use only the locally provided files so
+// prerendering and hydration agree even when a subset is available.
+const portraits = people.map(person => person.avatar).filter(path => {
+  const file = statSync(join(import.meta.dirname, 'public', path), { throwIfNoEntry: false })
+  return file?.isFile() && file.size > 0
+})
+
 /** Shared page list for prerendering and the sitemap in all supported languages. */
-const paths = LOCALES.flatMap((l) => ['/', '/docs', '/changelog', '/sponsors', '/404', '/sites', '/community', '/privacy', '/copyright', '/components/21st', ...routes, ...readerPages.map(key=>'/ai/'+key), ...PAGES.filter((p) => p.slug !== 'introduction').map((p) => `/docs/${p.slug}`)].map((p) => localizedPath(p, l)))
+const paths = LOCALES.flatMap((l) => ['/', '/docs', '/changelog', '/sponsors', '/404', '/sites', '/community', '/privacy', '/copyright', '/thanks', '/components/21st', ...routes, ...readerPages.map(key=>'/ai/'+key), ...PAGES.filter((p) => p.slug !== 'introduction').map((p) => `/docs/${p.slug}`)].map((p) => localizedPath(p, l)))
 
 /** llms.txt, per-page Markdown, the shadcn registry and the skill reference (scripts/ai-files.ts). */
 const aiFiles = (): Plugin => ({
@@ -35,6 +43,7 @@ export default defineConfig({
   define: {
     __SWAN_PUBLIC_ORIGIN__: JSON.stringify(SWAN_ORIGIN),
     __SWAN_HAS_FILM__: JSON.stringify(hasFilm),
+    __SWAN_PORTRAITS__: JSON.stringify(portraits),
   },
   server: {
     host: '127.0.0.1',
@@ -53,6 +62,16 @@ export default defineConfig({
               groups: [{
                 name: 'swan-render',
                 test: /(?:node_modules[\\/]react-dom[\\/]|src[\\/]site[\\/]controls[\\/](?:hints|scroll|validation)\.tsx$)/,
+              }, {
+                // Group only static entry dependencies. Lazy demos share many
+                // tiny SDK helpers but keep their own controls on demand.
+                name: 'swan-primitives',
+                tags: ['$initial'],
+                test: /node_modules[\\/]@ui-sdk[\\/](?:core|react)[\\/]/,
+              }, {
+                name: 'swan-glass',
+                tags: ['$initial'],
+                test: /src[\\/]components[\\/]liquid-glass[\\/][^\\/]+\.tsx?$/,
               }],
             },
           },
@@ -75,6 +94,7 @@ export default defineConfig({
       pages: [
         { path: '/dashboard', sitemap: { exclude: true } },
         { path: '/admin', sitemap: { exclude: true } },
+        ...LOCALES.map(locale => ({ path: localizedPath('/following', locale), sitemap: { exclude: true } })),
         ...paths.map((path) => ({ path, ...(/\/(404|components\/21st)$/.test(path) && { sitemap: { exclude: true } }) })),
       ],
       prerender: {

@@ -1,0 +1,165 @@
+.swan-local-challenge {
+  box-sizing: border-box;
+  width: min(23rem, 100vw - 2rem);
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 1.65rem;
+  color: var(--foreground);
+  background: var(--surface);
+  box-shadow: 0 20px 64px rgb(0 0 0 / 18%), 0 3px 12px rgb(0 0 0 / 6%);
+  font: inherit;
+  text-align: left;
+}
+.swan-local-challenge::backdrop {
+  background: rgb(16 22 34 / 23%);
+  backdrop-filter: blur(5px);
+}
+dialog.swan-local-challenge > form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 1rem;
+  padding: clamp(1rem, 5vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+.swan-local-challenge h2 {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: 0;
+  color: inherit;
+  font-size: 1.22rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.swan-local-challenge p {
+  margin: .45rem 0 0;
+  color: var(--muted-foreground);
+  font-size: .875rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.swan-local-challenge button {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 99px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .14s, color .14s;
+}
+.swan-local-challenge button:disabled { cursor: not-allowed }
+.swan-local-challenge button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.swan-local-challenge button[type=button] {
+  width: 2rem;
+  height: 2rem;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  margin-left: auto;
+}
+.swan-local-challenge button[type=button]:enabled:hover {
+  background: var(--stage);
+  color: var(--foreground);
+}
+.swan-challenge-preview {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0,1fr) auto;
+  padding: .25rem .75rem .25rem .4rem;
+  min-height: 5.25rem;
+  border: 1px solid rgb(96 154 224 / 15%);
+  border-radius: 1rem;
+  background: #edf5ff;
+  color: #385784;
+}
+.swan-challenge-preview [role=status] {
+  display: grid;
+  place-items: center;
+  font-size: .8125rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.swan-challenge-preview img {
+  width: min(100%, 14.25rem);
+  height: auto;
+}
+.swan-challenge-preview button[type=button] {
+  background: #fff;
+  color: #245b9f;
+  width: 2.25rem;
+  height: 2.25rem;
+  box-shadow: 0 1px 4px #2d61911a;
+}
+.swan-challenge-preview button:disabled { opacity: .5 }
+.swan-challenge-code {
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(5,1fr);
+  gap: 3%;
+}
+.swan-challenge-code span {
+  display: grid;
+  place-items: center;
+  font: 600 1.5rem/1 ui-monospace, Consolas, monospace;
+  height: clamp(2.875rem, 18cqw, 3.5rem);
+  background: var(--background);
+  border: 1px solid var(--border-strong);
+  border-radius: .82rem;
+  transition: border-color .12s;
+}
+.swan-challenge-code:focus-within span[data-active] {
+  background: var(--surface);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 14%, transparent);
+}
+.swan-challenge-code:focus-within span[data-selected] {
+  background: color-mix(in srgb, var(--ring) 16%, var(--surface));
+}
+.swan-local-challenge .swan-challenge-code input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  margin: 0;
+  border-radius: .82rem;
+  background: transparent;
+  outline: none;
+  opacity: 0;
+  cursor: text;
+  font-size: 1.125rem;
+  direction: ltr;
+  padding: 0;
+}
+.swan-local-challenge button[type=submit] {
+  min-height: 2.8rem;
+  margin-top: .25rem;
+  background: #0767db;
+  color: white;
+  font-size: .95rem;
+}
+.swan-local-challenge button[type=submit]:enabled:hover { background: #005bc6 }
+.swan-local-challenge button[type=submit]:disabled {
+  color: var(--muted-foreground);
+  background: var(--stage);
+}
+@media (forced-colors:active) {
+  .swan-challenge-code:focus-within span[data-active] { outline: 2px solid Highlight }
+}
+@media (max-height:420px) {
+  dialog.swan-local-challenge > form { padding: .875rem; gap: .5rem }
+  .swan-challenge-preview { min-height: 4rem }
+  .swan-challenge-preview img { max-width: 10rem }
+}

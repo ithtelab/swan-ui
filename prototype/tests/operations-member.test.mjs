@@ -12,6 +12,24 @@ import { day,termsVersion } from '../src/community-store.mjs'
 import { pairedBackup } from '../src/paired-backup.mjs'
 
 const users='/api/admin/users?view=accounts'
+
+test('仅站长可直接为未申请用户认证与撤销，操作要求确认并校验版本',async t=>{
+  const {owner,person,command,db}=await fixture(t,false)
+  const old=await owner(item(person.id))
+  assert.equal(old.canCertify,true)
+  assert.equal(old.certified,false)
+  await person(staff,{id:person.id,action:'certify',revision:old.revision,confirmed:true},403)
+  await command(person,'certify',{},400)
+  const granted=await command(person,'certify',{confirmed:true})
+  assert.equal(granted.certified,true)
+  assert.equal(granted.badgeStatus,'approved')
+  assert.notEqual(granted.revision,old.revision)
+  await owner(staff,{id:person.id,action:'uncertify',revision:old.revision,confirmed:true},409)
+  assert.equal((await person('/api/network')).badge.status,'approved')
+  assert.equal((await command(person,'uncertify',{confirmed:true})).certified,false)
+  assert.equal((await person('/api/network')).badge.status,'revoked')
+  assert.equal(db.prepare("SELECT count(*) n FROM ops.audit WHERE actorId=? AND action LIKE '站长%设计师认证'").get(owner.id).n,2)
+})
 const staff='/api/admin/member',account='/api/account',reset='/api/reset'
 const item=id=>staff+'?id='+encodeURIComponent(id)
 async function fixture(t,demo=true){
@@ -64,6 +82,33 @@ async function fixture(t,demo=true){
   }
   return {db,files,root,owner,person,client,signup,command}
 }
+
+test('后台用户编号 · 数字命中 UID 优先，前缀精确查询，账号操作仍只接受原 ID',async t=>{
+  const {owner,person,signup}=await fixture(t)
+  const detail=await owner(item(person.id))
+  const {uid}=detail
+  assert.ok(Number.isSafeInteger(uid)&&uid>0)
+  const numeric=await signup('00'+uid)
+  for(const path of ['/api/admin/users?',users+'&']){
+    const find=q=>owner(path+'q='+encodeURIComponent(q))
+    const matches=await find(String(uid))
+    assert.deepEqual(matches.items.map(row=>row.id),[person.id,numeric.id])
+    assert.equal(matches.items[0].uid,uid)
+    for(const term of ['UID '+uid,'#'+uid,'uid:'+uid]){
+      const result=await find(term)
+      assert.equal(result.total,1)
+      assert.equal(result.items[0].id,person.id)
+      if(result.counts)assert.equal(result.counts.total,1)
+    }
+    assert.equal((await find(person.id)).items[0].uid,uid)
+    assert.equal((await find('#999999999')).total,0)
+    assert.equal((await owner(path+'q='+uid+'&role=owner')).total,0)
+  }
+  await owner(item(String(uid)),undefined,404)
+  await owner('/api/admin/users',{id:uid,disabled:true},400)
+  await owner('/api/admin/users',{id:String(uid),disabled:true},404)
+  assert.equal((await owner(item(person.id))).disabled,false)
+})
 
 test('站长账户页 · 按余额、待结算、即将过期与退款状态筛选，金额与创作者账本一致',async t=>{
   const {db,owner,person,signup}=await fixture(t)

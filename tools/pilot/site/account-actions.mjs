@@ -58,6 +58,13 @@ export async function accountActions({ author, other, owner, guest, check, regis
     await other(admin, command(action, before.revision, action === 'authorize' ? { confirmed: true } : {}), 403)
   }
   await owner(admin, command('send', before.revision), 409)
+  // Only the owner may directly certify this disposable account.
+  await other(admin, command('certify', before.revision, { confirmed: true }), 403)
+  const certified = await owner(admin, command('certify', before.revision, { confirmed: true }))
+  check(certified.id === id && certified.certified && certified.revision !== before.revision, 'ACCOUNT_CERTIFY')
+  await owner(admin, command('uncertify', before.revision, { confirmed: true }), 409)
+  const revokedBadge = await owner(admin, command('uncertify', certified.revision, { confirmed: true }))
+  check(revokedBadge.id === id && !revokedBadge.certified && revokedBadge.badgeStatus === 'revoked', 'ACCOUNT_UNCERTIFY')
   const accepted = await member(account, { action: 'consent' })
   check(accepted.consent?.version === policy.version && accepted.consent.agreed > 0, 'ACCOUNT_CONSENT')
   await update('export', { password: randomUUID() }, 403)

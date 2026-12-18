@@ -45,15 +45,15 @@ export function PersonalHome({tab:requested,workId,privacyCase,...props}:Props){
         <SwanSelect className="sp-jump" leading={<Icon name={tab}/>} caption={<><span>{t.hub} / </span>{t[tab]}</>} aria-label={t.hub} value={tab} onValueChange={value=>location.hash=value}>
           {tabs.map(k=><option value={k} key={k}>{t[k]}{k==='inbox'&&desk.access.unread?' ('+desk.access.unread+')':''}</option>)}
         </SwanSelect>
-        {tab!=='feedback'&&desk.access.handle&&<a className="sp-link" aria-label={t.profileVisit} data-swan-hint={t.profileVisit} href={localizedPath('/community?author='+desk.access.handle,locale)}><span>{t.profileVisit}</span><Icon name="out" size={14}/></a>}
       </div>
       {tab==='feedback'?<MemberFeedback {...props}/>:
         tab==='stats'?workId?<WorkInsights key={workId} {...props} id={workId}/>:<Insights {...props}/>:tab==='inbox'?<Inbox {...props}/>:
         tab==='security'?<AccountSafety {...props}/>:tab==='rights'?<Disputes privacyCase={privacyCase} {...props} workId={workId}/>:
         tab==='wallet'||tab==='income'?<Wallet {...props} income={tab==='income'}/>:
+        tab==='profile'?<ProfileEditor key={desk.user.id} {...props} request={source}/>:
         !source.data?<State locale={locale} {...source}/>:tab==='albums'?<><Portfolio {...props} data={source.data} reload={source.retry}/>
           <CollectionsStudio locale={locale} desk={desk} data={source.data} reload={source.retry}/></>:
-        tab==='profile'?<ProfileEditor {...props} data={source.data} reload={source.retry}/>:<Following {...props} data={source.data} reload={source.retry}/>}
+        <Following {...props} data={source.data} reload={source.retry}/>}
     </div>
   </section>
 }

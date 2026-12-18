@@ -87,7 +87,7 @@ function inbox(assigned = false) {
     element(type, props, ...children) { const el = { type, ...props, children }; elements.push(el); return el },
     memo: component => component, fragment:'fragment', location:{}, navigator:{ platform:'' },
     words: () => ({}), copyFor: () => ({}), feedbackWords: () => ({ next:'next' }), shortDate: () => '',
-    Icon:'icon', HugeiconsIcon:'icon', RefreshIcon:1, ArrowUp02Icon:2, GlassInput:'search', SwanSelect:'filter',
+    Icon:'icon', icons:{idea:'star'}, HugeiconsIcon:'icon', RefreshIcon:1, ArrowUp02Icon:2, GlassInput:'search', SwanSelect:'filter',
     GlassButton:'button', GlassButtonGroup:'group', GlassButtonGroupItem:'item', GlassButtonGroupText:'text', GlassButtonGroupSeparator:'sep',
     api(_url, payload) { body = payload; return request.promise },
     useData(url) {

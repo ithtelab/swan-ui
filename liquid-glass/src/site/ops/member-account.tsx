@@ -14,6 +14,7 @@ export const plans = { active: '有效 Pro', soon: '7 天内到期', expired: '�
 export const wallets = { credit: '有余额', pending: '待结算', hold: '退款冻结', debt: '待冲回', spent: '有消费' }
 export type User = {
   id: string
+  uid: number
   name: string
   role: keyof typeof roles
   disabled: boolean
@@ -39,6 +40,8 @@ type Detail = Omit<User, 'balance' | 'pending' | 'hold' | 'spent'> & {
   plans: {duration:number; paid:number; ends:number; returned:number|null; state:string}[]
   funds: null | {gross:number; earned:number; sold:number; available:number; hold:number; settled:number; pending:number; spent:number; returned:number}
   certified: boolean
+  canCertify?: boolean
+  badgeStatus?: 'pending' | 'approved' | 'rejected' | 'revoked'
   verified: number | null
   sessions: number
   recovery: { issued:number|null; expiry:number|null; authorized:number|null; delivery:boolean }
@@ -114,8 +117,13 @@ export function BalanceCell({item, open}:{item:User; open:()=>void}) {
   </button>
 }
 
-function Overview({data:d, copy}:{data:Detail; copy:()=>void}) {
+function Overview({data:d, copy, busy, changeBadge}:{
+  data:Detail; copy:()=>void; busy:boolean; changeBadge:()=>Promise<void>
+}) {
   const {membership:m} = d
+  const [confirming,confirm]=useState(false)
+  const status=d.certified?'认证设计师':d.badgeStatus==='pending'?'待审核':
+    d.badgeStatus==='rejected'?'未通过':d.badgeStatus==='revoked'?'已撤销':'未认证'
   return <>
     <div className="ma-tile">
       <div><Membership membership={m}/>{d.demo&&<small>演示会员</small>}</div>
@@ -124,8 +132,25 @@ function Overview({data:d, copy}:{data:Detail; copy:()=>void}) {
       {m.refunding&&<small>退款处理中，审核通过后权益结束。</small>}
     </div>
     <dl>
-      <dt>账号 ID</dt><dd><button type="button" onClick={copy} aria-label="复制 ID">{d.id}<HugeiconsIcon icon={Copy01Icon} size={15} aria-hidden/></button></dd>
-      <dt>身份认证</dt><dd>{d.certified?'认证设计师':'未认证'}</dd>
+      <dt>UID</dt><dd><button type="button" onClick={copy} aria-label={'复制 UID ' + d.uid}>{d.uid}<HugeiconsIcon icon={Copy01Icon} size={15} aria-hidden/></button></dd>
+      <dt className="ma-badge-label">身份认证</dt>
+      <dd className="ma-badge">
+        <span>{status}</span>
+        {d.canCertify===true&&!d.disabled&&<>
+          <button type="button" className="ma-text-action" disabled={busy}
+            aria-expanded={confirming} onClick={()=>confirm(!confirming)}>
+            {confirming?'取消':d.certified?'撤销认证':'直接认证'}
+          </button>
+          {confirming&&<div>
+            <small>{d.certified?'撤销后，该用户将不再显示设计师认证标识。':
+              d.badgeStatus==='pending'?'确认后，该用户的认证申请将通过审核。':'无需用户提交申请，确认后立即授予设计师认证。'}</small>
+            <button type="button" className={d.certified?'ma-text-action ma-end':'ma-text-action'}
+              disabled={busy} onClick={async()=>{await changeBadge();confirm(false)}}>
+              {busy?'正在处理…':d.certified?'确认撤销认证':'确认授予认证'}
+            </button>
+          </div>}
+        </>}
+      </dd>
       <dt>注册时间</dt><dd>{time(d.created)}</dd>
       <dt>上次登录</dt><dd>{time(d.lastLogin)}</dd>
       <dt>收藏资源</dt><dd>{count.format(d.saved)} 项</dd>
@@ -374,8 +399,25 @@ function MemberDialog({item, account, avatar, start, close, focus}:DialogProps) 
     return ()=>window.clearTimeout(timer)
   },[data,action,busy,open])
   async function copy(){
-    try{await navigator.clipboard.writeText(item.id); notify('账号 ID 已复制。')}
-    catch{issue('请手动复制账号 ID。')}
+    if(!data)return
+    try{await navigator.clipboard.writeText(String(data.uid)); notify('UID 已复制。')}
+    catch{issue('请手动复制 UID。')}
+  }
+  async function changeBadge() {
+    if(!data?.canCertify||data.disabled||busy)return
+    read.current++
+    issue('');notify('');lock(true)
+    try {
+      const fresh=await request<Detail>(memberPath,{
+        id:item.id,revision:data.revision,action:data.certified?'uncertify':'certify',confirmed:true,
+      },account)
+      if(fresh.id!==item.id||'temporary' in fresh||fresh.certified!==!data.certified||!fresh.revision)
+        throw new Error('未能确认认证状态，请刷新详情。')
+      update(fresh)
+      notify(fresh.certified?'已授予设计师认证。':'已撤销设计师认证。')
+    }catch(e){
+      issue(e instanceof Error?e.message:'未能确认认证状态，请刷新详情。')
+    }finally{lock(false)}
   }
   async function perform(key:Action,proof:string) {
     if(!data||busy)return
@@ -409,7 +451,7 @@ function MemberDialog({item, account, avatar, start, close, focus}:DialogProps) 
         {alert&&<p role="alert" tabIndex={-1}>{alert} <GlassButton size="sm" disabled={busy} material="tinted" className="ma-secondary"
           onClick={()=>{issue('');choose(null);update(undefined);refresh(i=>i+1)}}>刷新详情</GlassButton></p>}
         {message&&<p role="status">{message}</p>}
-        {!data ? !alert&&<p>读取中…</p> : panel==='overview'?<Overview data={data} copy={copy}/> :
+        {!data ? !alert&&<p>读取中…</p> : panel==='overview'?<Overview key={data.revision} data={data} copy={copy} busy={busy} changeBadge={changeBadge}/> :
           panel==='wallet'?<Wallet data={data}/> :
           action==='temporary'&&direct?<TemporaryReset data={data} account={account} busy={busy} lock={lock}
             update={update} done={done} issue={issue}/>:

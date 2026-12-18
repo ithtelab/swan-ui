@@ -28,8 +28,8 @@ The fourth command exits after verification. The last command prints `SWAN_SITE_
 
 | Exercise | Verified | Separate follow-up |
 | --- | --- | --- |
-| [HTTP](../../tools/pilot/site/routes.mjs) | 82 templates and 119 method pairs. 81 GET/HEAD, 36 anonymous empty request denials, read-only MCP and a synthetic sign-out. Also 82 OPTIONS checks and CLI search and files | Actions counted separately. No production replay or writer handoff |
-| [Actions](../../tools/pilot/site/actions.mjs) | 148 distinct actions across 23 paths. Each must pass one success and one denial check | Every role, state, fault, cross-database recovery case and real delivery |
+| [HTTP](../../tools/pilot/site/routes.mjs) | 85 templates and 122 method pairs. 83 GET/HEAD, 37 anonymous empty request denials, read-only MCP and a synthetic sign-out. Also 85 OPTIONS checks and CLI search and files | Actions counted separately. No production replay or writer handoff |
+| [Actions](../../tools/pilot/site/actions.mjs) | 151 distinct actions across 23 paths. Each must pass one success and one denial check | Every role, state, fault, cross-database recovery case and real delivery |
 | [Pages](../../tools/pilot/site/pages.mjs) | GET and HEAD on 14 samples across four families. Prerendered pages, machine-readable files, share metadata and file routing | All content, real browsers and CDN behavior |
 | [Dispatch](../../backend/apps/api/internal/sitebridge/bridge_test.go) | Header and cookie isolation, ranges, redirects, concurrent writes and no replay on broken connections | Real traffic, TLS, production identities and external proxies |
 | [Gallery](../../backend/apps/api/internal/sitegallery/handler_test.go) | Public reviewed fields, ordering, conflicting revisions, compression and revocation before delivery | Production imports, load and service objectives |
@@ -114,7 +114,7 @@ Shutdown discards this projection. Production cutover still needs durable replay
 
 ## Boundaries and rollback
 
-- Of the 119 path and method pairs in the rehearsal, Go serves three GETs directly for the gallery, popularity list and roadmap. It forwards requests for the other 116 once to the same run's Node service. Node and SQLite still own all business writes. Stop the temporary site to roll back. The default site needs no routing changes or restart.
+- Of the 122 path and method pairs in the rehearsal, Go serves three GETs directly for the gallery, popularity list and roadmap. It forwards requests for the other 119 once to the same run's Node service. Node and SQLite still own all business writes. Stop the temporary site to roll back. The default site needs no routing changes or restart.
 - Go checks the revision and digest again before delivering the gallery or popularity list. A changed permission or unavailable snapshot stops delivery. Go neither serves stale data nor retries through Node. Request fresh data after recovery.
 - PostgreSQL serves the synthetic gallery projection and separate approved samples. The editor compiles multi-file projects in a [dedicated Node process](../../backend/services/compiler/README.en.md#exercise-the-multi-file-editor). Accounts, permissions and cache stay in the application. The second browser script imports three in-memory files and checks interaction, error recovery, late results and a mobile viewport. Passive HTML skips compilation. The exercise disables real email, payments, automatic collection and private imports.
 - Stop the exercise on failure. Record the commit, reproducible steps, status and sanitized differences using the [review guide](review.en.md). Keep cookies, authorization headers, control frames, raw logs, source payloads and business data private.

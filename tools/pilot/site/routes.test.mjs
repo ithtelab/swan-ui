@@ -35,6 +35,9 @@ function respond({ path, method, headers, body, origin, query }) {
     return reply(200, { jsonrpc: '2.0', id, result: { ...result, resultType: 'complete' } })
   }
   if (method === 'OPTIONS') return reply(path === '/api/roadmap' ? 404 : 405)
+  if (path === '/api/register-code') return reply(403)
+  if (path === '/api/human-check') return reply(200, { provider: 'none' })
+  if (path === '/api/human-check/challenge') return reply(404)
   if (method === 'POST' || method === 'PATCH') {
     const parser = /^\/api\/(login|register|reset|state|visit|engagement|work-event|admin\/(invitations|users|review|settings|resources))$/
     return reply(parser.test(path) ? 415 : 401)
@@ -86,7 +89,7 @@ test('only distinct loopback demo origins may receive requests', async t => {
 test('all methods accounted for, only reads reach the comparison origin, no write replay', async t => {
   const calls = intercept(t)
   const verifySession = t.mock.fn(async () => {})
-  assert.deepEqual(await verifyRoutes({ site, upstream, verifySession }), { paths: 82, methods: 119, checked: 119, skipped: [] })
+  assert.deepEqual(await verifyRoutes({ site, upstream, verifySession }), { paths: 85, methods: 122, checked: 122, skipped: [] })
   assert.equal(verifySession.mock.callCount(), 1)
   const writes = new Set()
   for (const { origin, path, method, headers, body, redirect, credentials } of calls) {
@@ -109,14 +112,14 @@ test('all methods accounted for, only reads reach the comparison origin, no writ
     assert.equal(headers.get('dnt'), '1')
     assert.equal(headers.get('sec-gpc'), '1')
   }
-  assert.equal(writes.size, 36)
-  assert.equal(calls.filter(call => call.origin === site && call.method === 'OPTIONS').length, 82)
+  assert.equal(writes.size, 37)
+  assert.equal(calls.filter(call => call.origin === site && call.method === 'OPTIONS').length, 85)
 })
 
 test('no session closure means no logout claim', async t => {
   intercept(t)
   const result = await verifyRoutes({ site, upstream })
-  assert.equal(result.checked, 118)
+  assert.equal(result.checked, 121)
   assert.deepEqual(result.skipped, ['POST /api/logout'])
 })
 

@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AiChat02Icon, ArrowRight02Icon, ArrowUpRight01Icon, BrowserIcon, CompassIcon, Fire02Icon, Layers01Icon, UploadSquare01Icon } from '@hugeicons/core-free-icons'
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { GlassSlideToConfirm } from '@/components/liquid-glass/glass-slide-to-confirm'
 import { CATALOG } from '@/docs/directory'
@@ -16,6 +16,7 @@ import { localizedPath, onlinePath } from '#/site/i18n'
 import { usePublication } from '#/site/publication'
 import { HomeFilm } from '#/site/home-film'
 import { SwanArtwork } from '#/site/swan/Artwork'
+import { useDiscovery } from '#/site/space/discovery'
 import '#/site/home.css'
 
 export const Route = createFileRoute('/{-$locale}/')({
@@ -37,7 +38,7 @@ export const Route = createFileRoute('/{-$locale}/')({
 const HomeEdit = lazy(() => import('#/site/space/feature').then(module => ({ default: module.HomeEdit })))
 
 /** A below-the-fold slot keeps the same silhouette while its bundle and data
- * arrive, and only starts loading after the visitor scrolls toward it. */
+ * arrive, without putting preview code on the critical path. */
 function HomeEditFallback() {
   return <FrameSection inner="ed-home home-edit-pending" aria-hidden="true">
     <div className="ed-top">
@@ -61,37 +62,29 @@ function HomeEditFallback() {
 function DeferredHomeEdit({ locale }: { locale: Locale }) {
   const slot = useRef<HTMLDivElement>(null)
   const [show, setShow] = useState(false)
-  const [filled, setFilled] = useState(false)
-  const [reserve, setReserve] = useState<number>()
+  const { data, failed } = useDiscovery(show)
   useEffect(() => {
     const host = slot.current
     if (!host) return
     if (!('IntersectionObserver' in window)) { setShow(true); return }
+    // Begin one section ahead so that the lazy bundle and live feed run in
+    // parallel. Data-saving connections wait until the slot is visible.
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    const limited = connection?.saveData || connection?.effectiveType?.endsWith('2g')
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return
       setShow(true)
       observer.disconnect()
-    }, { rootMargin: '0px 0px -56px 0px' })
+    }, { rootMargin: limited ? '0px' : '720px 0px' })
     observer.observe(host)
     return () => observer.disconnect()
   }, [])
-  useLayoutEffect(() => {
-    const host = slot.current
-    if (!host || filled || reserve !== undefined) return
-    setReserve(Math.ceil(host.getBoundingClientRect().height))
-  }, [filled, reserve])
-  useEffect(() => {
-    if (!show || !slot.current) return
-    const host = slot.current
-    const check = () => { if (host.querySelector('#editors')) setFilled(true) }
-    const observer = new MutationObserver(check)
-    observer.observe(host, { childList: true, subtree: true })
-    check()
-    return () => observer.disconnect()
-  }, [show])
-  return <div ref={slot} className="home-edit-slot" data-show={show || undefined}
-    data-filled={filled || undefined} style={!filled && reserve ? { minHeight: reserve } : undefined}>
-    {show ? <Suspense fallback={<HomeEditFallback />}><HomeEdit locale={locale} /></Suspense> : <HomeEditFallback />}
+  // Once the module resolves, keep the same placeholder until the data arrives.
+  // A confirmed empty feed must release its space, as must a failed request.
+  if (failed || (data && data.items.length < 3)) return null
+  const pending = <HomeEditFallback />
+  return <div ref={slot} className="home-edit-slot">
+    {show ? <Suspense fallback={pending}><HomeEdit locale={locale} data={data} pending={pending}/></Suspense> : pending}
   </div>
 }
 

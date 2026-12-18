@@ -122,6 +122,15 @@
 }
 .ma-body dd button svg { flex:none; }
 .ma-body dd button:hover { color:var(--kind-improved); }
+.ma-body .ma-badge-label { align-self:start; line-height:2rem; }
+.ma-body .ma-badge {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end;
+  gap:.25rem .75rem; min-height:2rem;
+}
+.ma-badge>div { flex-basis:100%; }
+.ma-badge small { display:block; }
+.ma-body .ma-badge button { font-family:inherit; font-size:inherit; white-space:nowrap; }
+.ma-body .ma-badge .ma-end:hover { color:var(--kind-removed); }
 .ma-security,.ma-verify,.ma-plan-history { border-top:1px solid var(--ma-hairline); padding-top:.75rem; }
 .ma-security,.ma-verify,.ma-plan-history { display:flex; flex-direction:column; gap:.75rem; }
 .ma-security p,.ma-verify p,.ma-plan-history p { color:var(--ma-muted); }
@@ -176,7 +185,8 @@
   outline:2px solid var(--ring); outline-offset:2px;
 }
 @media (pointer:coarse) {
-  .ma-temporary label,.ma-verify>div button,.ma-security button,.ma-body [role=alert] button { min-height:44px; }
+  .ma-temporary label,.ma-verify>div button,.ma-security button,.ma-badge button,.ma-body [role=alert] button { min-height:44px; }
+  .ma-body .ma-badge-label:has(+dd button) { line-height:44px; }
 }
 @media (forced-colors: active) {
   .ma-reason input[type=radio] { appearance:auto; }

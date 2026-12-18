@@ -124,6 +124,7 @@ function fixture() {
   let cursor, rows, open, request, activeId, alert, folders
   const state = []
   const calls = []
+  const nodes = []
   const desk = {
     folders: [{ id: 'a', name: 'Alpha', items: [] }, { id: 'b', name: 'Beta', items: ['card'] }],
     saved: ['card', 'other'], records: [{ id: 'card' }, { id: 'other' }], recentAt: {},
@@ -131,6 +132,8 @@ function fixture() {
   const { Library, folderCounter } = runInNewContext(code.replace(/^export /gm, '') + '\n({ Library, folderCounter })', {
     words, Checkbox, ApiIssue: class {}, fragment: 'fragment', Dialog: 'dialog', GlassTabs: 'tabs',
     GlassButton: 'button', Icon: 'icon', Filters: 'filters', Search: 'search',
+    GlassButtonGroup: 'group', GlassButtonGroupSeparator: 'separator', GlassButtonGroupItem: 'item',
+    Empty: 'empty', PortalInput: 'input',
     memo: (fn) => fn, useMemo: (fn) => fn(), useCallback: (fn) => fn,
     useRef(initial) {
       const i = cursor++
@@ -142,21 +145,23 @@ function fixture() {
       return [state[i], (next) => { state[i] = typeof next === 'function' ? next(state[i]) : next }]
     },
     element(type, props, child) {
+      nodes.push({tag:type,...props,child})
       if (props?.className === 'ws-folders') folders = props
       if (type === Checkbox) rows.push(props)
       if (props?.dialog) open = props.dialog
       if (props?.role === 'alert') alert = child
     },
   })
-  const render = (id = 'card', pending = false) => {
+  const render = (id = 'card', pending = false, locale = 'en') => {
     cursor = 0
+    nodes.length = 0
     rows = []
     alert = undefined
-    if (open && activeId !== id) {
+    if (id && open && activeId !== id) {
       activeId = id
       open({ action: 'file', id })
     }
-    Library({ desk, locale: 'en', pending, recent: false, patch(payload) {
+    Library({ desk, locale, pending, recent: false, patch(payload) {
       calls.push({ ...payload })
       request = Promise.withResolvers()
       return request.promise
@@ -164,8 +169,81 @@ function fixture() {
     return rows
   }
   render()
-  return { render, calls, desk, folderCounter, get folders() { return folders }, get request() { return request }, get alert() { return alert } }
+  return { render, calls, desk, nodes, folderCounter, get folders() { return folders }, get request() { return request }, get alert() { return alert } }
 }
+
+test('全部为空时仍可在五语管理自建收藏夹，取消删除不写入，删除最后一项后关闭', async () => {
+  for (const locale of ['zh','en','ja','ko','tr']) {
+    const f = fixture(), t = words(locale)
+    const refresh = () => f.render(null, false, locale)
+    const find = tag => f.nodes.find(n=>n.tag===tag)
+    const button = text => f.nodes.find(n=>n.tag==='button'&&n.child===text)
+    f.desk.saved = []
+    f.desk.folders.length = 1
+    refresh()
+    assert.ok(find('empty'))
+    button(t.manage).onClick()
+    refresh()
+    assert.deepEqual(f.nodes.filter(n=>n.role==='group').map(n=>n['aria-label']), ['Alpha'])
+    button(t.remove).onClick()
+    refresh()
+    assert.equal(find('dialog').title,t.deleteFolder)
+    assert.ok(f.nodes.some(n=>n.tag==='bdi'&&n.child==='Alpha'))
+    assert.ok(f.nodes.some(n=>n.child===t.keepItems))
+    button(t.cancel).onClick()
+    refresh()
+    assert.equal(f.calls.length,0)
+    button(t.remove).onClick()
+    refresh()
+    find('form').onSubmit({preventDefault(){}})
+    assert.deepEqual(f.calls,[{action:'deleteFolder',folder:'a'}])
+    f.desk.folders = []
+    f.request.resolve(true)
+    await new Promise(resolve=>setImmediate(resolve))
+    refresh()
+    assert.equal(find('dialog'),undefined)
+    assert.equal(button(t.manage),undefined)
+    assert.equal(find('tabs').value,'all')
+  }
+})
+
+test('管理操作按目标 ID 重命名、排序或删除，保留其他选中目录', async () => {
+  const f = fixture(), t=words('en')
+  const refresh = () => f.render(null)
+  const find = tag => f.nodes.find(n=>n.tag===tag)
+  const button = text => f.nodes.find(n=>n.tag==='button'&&n.child===text)
+  const submit = () => find('form').onSubmit({preventDefault(){}})
+  async function done() {
+    f.request.resolve(true)
+    await new Promise(resolve=>setImmediate(resolve))
+    refresh()
+  }
+  find('tabs').onValueChange('b')
+  refresh()
+  button(t.manage).onClick()
+  refresh()
+  button(t.rename).onClick()
+  refresh()
+  assert.equal(find('input').value,'Alpha')
+  find('input').onValueChange('Gamma')
+  refresh()
+  submit()
+  assert.deepEqual(f.calls[0],{action:'rename',folder:'a',name:'Gamma'})
+  f.desk.folders[0].name='Gamma'
+  await done()
+  assert.ok(f.nodes.find(n=>n['aria-label']===t.moveUp).disabled)
+  f.nodes.find(n=>n['aria-label']===t.moveDown).onClick()
+  assert.deepEqual(f.calls[1],{action:'moveFolder',folder:'a',delta:1})
+  f.desk.folders.reverse()
+  await done()
+  f.nodes.filter(n=>n.child===t.remove).at(-1).onClick()
+  refresh()
+  submit()
+  assert.deepEqual(f.calls[2],{action:'deleteFolder',folder:'a'})
+  f.desk.folders.pop()
+  await done()
+  assert.equal(find('tabs').value,'b')
+})
 
 test('多行分类拖动按释放位置选中，单行拖动和同一项点击交给原控件', () => {
   const f = fixture()

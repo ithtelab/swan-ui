@@ -2,7 +2,7 @@
 
 # Runtime checks, cleanup and staged rollback
 
-**Node still handles the default site. Node and SQLite remain the only business writer.** [#349](https://github.com/ithtelab/swan-ui/issues/349) exercises reads and recovery on disposable sites. Of the 119 method and path combinations in the rehearsal, Go serves only `GET /api/roadmap`, `GET /api/gallery` and `GET /api/popular` directly. The same Node process handles the other 116. Probes, pages and offline imports are counted separately. Passing standalone Go package tests leaves this routing unchanged.
+**Node still handles the default site. Node and SQLite remain the only business writer.** [#349](https://github.com/ithtelab/swan-ui/issues/349) exercises reads and recovery on disposable sites. Of the 122 method and path combinations in the rehearsal, Go serves only `GET /api/roadmap`, `GET /api/gallery` and `GET /api/popular` directly. The same Node process handles the other 119. Probes, pages and offline imports are counted separately. Passing standalone Go package tests leaves this routing unchanged.
 
 ## Reproduce from the repository root
 

@@ -9,7 +9,7 @@ import { Empty, Filters, Icon, More, Search, type Filter } from './controls'
 import { Dialog } from './preview'
 import { words } from './words'
 
-type Modal = {action:'clear'|'rename'|'deleteFolder'|'newFolder'|'file';id?:string}
+type Modal = {action:'clear'|'newFolder'|'file';id?:string}|{action:'rename'|'deleteFolder';folder:string}
 type Props = {desk:Desk;recent:boolean;locale:Locale;pending:boolean;suspended?:boolean;patch:(payload:Record<string,unknown>)=>Promise<boolean>}
 function dayOf(timestamp:number) {
   const d=new Date(timestamp)
@@ -94,6 +94,7 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
     }
   }
   const [modal,open]=useState<Modal>()
+  const [managing,manage]=useState(false)
   const [error,say]=useState('')
   const [name,type]=useState('')
   const [limit,take]=useState(18)
@@ -123,6 +124,7 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
   const records=useMemo(()=>new Map(desk.records.map(row=>[row.id,row])),[desk.records])
   const saved=useMemo(()=>new Set(desk.saved),[desk.saved])
   const folder=desk.folders.find(f=>f.id===active)
+  const target=modal&&'folder' in modal?desk.folders.find(f=>f.id===modal.folder):undefined
   const unfiled=useMemo(()=>{
     const filed=new Set(desk.folders.flatMap(f=>f.items))
     return desk.saved.filter(key=>!filed.has(key))
@@ -166,13 +168,14 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
   const dialog=useCallback((value?:Modal,trigger?:HTMLButtonElement)=>{
     if(trigger)fileTrigger.current=trigger
     fileRow.current=null
-    say('');type(value?.action==='rename'?folder?.name||'':'');open(value)
-  },[folder?.name])
+    say('');type(value?.action==='rename'?desk.folders.find(f=>f.id===value.folder)?.name||'':'');open(value)
+  },[desk.folders])
   const choose=useCallback((id:string)=>{select(id);take(18)},[])
   const mutate=useCallback(async(payload:Record<string,unknown>,close=false)=>{
     if (pending) return
     say('')
     const file=payload.action==='file'?{id:String(payload.id),folder:String(payload.folder),include:!!payload.include}:undefined
+    const deletingLast=payload.action==='deleteFolder'&&desk.folders.length===1
     if(file){
       fileRow.current=fileList.current?.querySelector<HTMLElement>('.ws-file-row:focus-within')??null
       mark(file)
@@ -182,8 +185,11 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
       applied=await patch(payload)
       if (applied) {
         if(close)dialog()
-        if(payload.action==='deleteFolder')choose('')
-      } else if(file)say(t.failed)
+        if(payload.action==='deleteFolder'){
+          if(active===payload.folder||deletingLast)choose('')
+          if(deletingLast)manage(false)
+        }
+      } else if(file||close||payload.action==='moveFolder')say(t.failed)
     } catch(e){say(e instanceof ApiIssue&&locale==='zh'?e.message:t.failed)}
     finally{
       if(file){
@@ -193,7 +199,7 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
         if(!applied)resetCheckbox(prev=>({...prev,[file.folder]:(prev[file.folder]??0)+1}))
       }
     }
-  },[pending,patch,dialog,choose,locale,t.failed])
+  },[pending,patch,dialog,choose,active,desk.folders.length,locale,t.failed])
   // Keep the draft in this account's component, but remove all private DOM and dialogs.
   if(suspended)return null
   const changed=!!q||kind!=='all'||!!active
@@ -201,14 +207,11 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
     {!recent&&<div className="ws-folders" onPointerDownCapture={beginFolderDrag} onPointerUpCapture={endFolderDrag}>
       <GlassTabs size="lg" className="ws-folder-tabs" aria-label={t.folder} options={folders}
         value={folder?.id||(active==='free'&&desk.folders.length?'free':'all')} onValueChange={id=>choose(id==='all'?'':id)}/>
-      <GlassButton className="ws-create" onClick={()=>dialog({action:'newFolder'})} icon={<Icon name="new"/>} iconPosition="start">{t.newFolder}</GlassButton>
-    </div>}
-    {folder&&<div className="ws-privacy"><strong>{folder.name}</strong>
-      <GlassButtonGroup size="sm" className="bg-surface text-foreground" aria-label={t.manage} disabled={pending}>
-        <GlassButtonGroupItem onClick={()=>dialog({action:'rename'})}>{t.rename}</GlassButtonGroupItem>
-        <GlassButtonGroupSeparator/>
-        <GlassButtonGroupItem onClick={()=>dialog({action:'deleteFolder'})}>{t.deleteFolder}</GlassButtonGroupItem>
-      </GlassButtonGroup>
+      <div className="ws-folder-tools">
+        <GlassButton className="ws-create" onClick={()=>dialog({action:'newFolder'})} icon={<Icon name="new"/>} iconPosition="start">{t.newFolder}</GlassButton>
+        {desk.folders.length>0&&<GlassButton className="ws-manage" aria-haspopup="dialog" icon={<Icon name="edit"/>} iconPosition="start"
+          onClick={()=>{say('');manage(true)}}>{t.manage}</GlassButton>}
+      </div>
     </div>}
     {recent&&<div className="ws-privacy">
       <span><Icon name="lock" size={15}/>{desk.paused?t.paused:t.privateHistory}</span>
@@ -223,7 +226,7 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
       <Filters locale={locale} kind={kind} change={next=>{filter(next);take(18)}}/>
       <Search locale={locale} q={q} change={text=>{query(text);take(18)}}/>
     </div>
-    {!modal&&error&&<p className="uc-error" role="alert">{error}</p>}
+    {!modal&&!managing&&error&&<p className="uc-error" role="alert">{error}</p>}
     {byDay.map(([label,rows])=><div key={label} className="ws-day">
       {label&&<h2>{label}<span>{rows.length}</span></h2>}
       <div className="sw-grid ws-tiles">
@@ -237,6 +240,25 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
         <button disabled={pending} onClick={()=>void mutate({action:recent?'forget':'unsave',id})}>{recent?t.forget:t.unsave}</button></div>)}</details>}
     {!items.length&&<Empty title={changed?t.empty:recent?t.emptyHistory:t.emptySaved} icon={recent?'recent':'saved'}
       text={changed?t.reset:t.browse} action={()=>{if(!changed)return location.assign(localizedPath('/components',locale));choose('');filter('all');query('')}}/>}
+    {managing&&!modal&&<Dialog title={t.manage} onClose={()=>{say('');manage(false)}}>
+      <div className="ws-file-list" aria-busy={pending}>
+        {desk.folders.map((f,i)=><div className="ws-folder-row" key={f.id} role="group" aria-label={f.name}>
+          <div className="ws-folder-label"><Folder index={i+1}/><div><bdi>{f.name}</bdi><small>{folderCount(f.items.length)}</small></div></div>
+          <div className="ws-folder-actions">
+            {desk.folders.length>1&&<>
+              <button type="button" className="ws-move-up" disabled={pending||i===0} aria-label={t.moveUp} title={t.moveUp}
+                onClick={()=>void mutate({action:'moveFolder',folder:f.id,delta:-1})}><Icon name="down"/></button>
+              <button type="button" disabled={pending||i===desk.folders.length-1} aria-label={t.moveDown} title={t.moveDown}
+                onClick={()=>void mutate({action:'moveFolder',folder:f.id,delta:1})}><Icon name="down"/></button>
+            </>}
+            <button type="button" disabled={pending} onClick={()=>dialog({action:'rename',folder:f.id})}>{t.rename}</button>
+            <button type="button" disabled={pending} className="ws-folder-remove" onClick={()=>dialog({action:'deleteFolder',folder:f.id})}>{t.remove}</button>
+          </div>
+        </div>)}
+      </div>
+      {error&&<p className="uc-error" role="alert">{error}</p>}
+      <footer><GlassButton size="sm" onClick={()=>{say('');manage(false)}}>{t.done}</GlassButton></footer>
+    </Dialog>}
     {modal&&<Dialog title={modal.action==='file'?t.add:t[modal.action]} onClose={()=>dialog()}>
       {modal.action==='file'?<>
         <div ref={fileList} className="ws-file-list" role="group" aria-label={t.folder}>{desk.folders.map(f=>{
@@ -253,12 +275,17 @@ export function Library({desk,recent,locale,patch,pending,suspended}:Props) {
           <GlassButton size="sm" material="tinted" className="uc-primary" onClick={()=>dialog()}>{t.done}</GlassButton></footer>
       </>:<form onSubmit={e=>{
         e.preventDefault()
-        void mutate({action:modal.action,folder:folder?.id,name,id:modal.id},true)
+        if('folder' in modal&&!target)return
+        void mutate(modal.action==='deleteFolder'||modal.action==='clear'?modal:{...modal,name},true)
       }}>
-        {modal.action==='clear'?<p>{t.clearAsk}</p>:modal.action==='deleteFolder'?<p>{t.keepItems}</p>:
+        {modal.action==='clear'?<p>{t.clearAsk}</p>:modal.action==='deleteFolder'?<>
+          <p><strong><bdi>{target?.name}</bdi></strong>{target&&' · '+folderCount(target.items.length)}</p>
+          <p>{t.keepItems}</p></>:
           <label>{t.folderName}<PortalInput required maxLength={32} value={name} className="ws-folder-name" onValueChange={type}/></label>}
         <footer><GlassButton size="sm" type="button" onClick={()=>dialog()}>{t.cancel}</GlassButton>
-          <GlassButton size="sm" material="tinted" className="uc-primary" type="submit" disabled={pending}>{t.confirm}</GlassButton></footer>
+          <GlassButton size="sm" material="tinted" className="uc-primary" type="submit"
+            disabled={pending||('folder' in modal&&!target)||((modal.action==='newFolder'||modal.action==='rename')&&!name.trim())}>
+            {modal.action==='deleteFolder'?t.deleteFolder:t.confirm}</GlassButton></footer>
       </form>}
       {error&&<p className="uc-error" role="alert">{error}</p>}
     </Dialog>}

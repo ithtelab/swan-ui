@@ -50,6 +50,14 @@ export function editDesk(current, data, library, check, now=Date.now()) {
       check(target,'收藏夹不存在',404)
       target.name=name
     }
+  } else if (action==='moveFolder') {
+    check(target,'收藏夹不存在',404)
+    check(data.delta===-1||data.delta===1,'移动方向无效')
+    const index=list.indexOf(target)
+    const next=index+data.delta
+    check(next>=0&&next<list.length,'收藏夹已在边界')
+    list[index]=list[next]
+    list[next]=target
   } else if (action==='deleteFolder') {
     check(target,'收藏夹不存在',404)
     meta.folders=list.filter(f=>f!==target)

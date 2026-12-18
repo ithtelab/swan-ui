@@ -6,6 +6,13 @@ import {
 } from '../src/site-preview.mjs'
 import { assetPolicy } from '../src/frame-layout.mjs'
 
+test('编译模块前解析拼接贴图地址，避免压缩变量名后遗漏本地资源',async () => {
+  const prefix='https://images.higgs.ai/?url=https%3A%2F%2Fexample.com%2Fhf_'
+  const tail='20261218_120000_'+'a'.repeat(36)+'.png&w=1280&q=85'
+  const page=await sitePreview("<script type=\"module\">const P = '"+prefix+"';const MAP=P+'"+tail+"';window.texture=MAP</script>")
+  assert.ok(page.includes(prefix+tail))
+})
+
 const tick = () => new Promise(resolve => setImmediate(resolve))
 async function until(check, limit = 200) {
   for (let i = 0; i < limit; i++) {

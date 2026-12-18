@@ -100,7 +100,8 @@ html[style*="overflow: hidden"] .swan-rail, body[style*="overflow: hidden"] .swa
   .swan-rail:not([data-moving]) > span { opacity: 0 }
 }
 
-/* Compact field and a single, keyboard-accessible Liquid Glass surface. */
+/* Keep the SDK in charge of opening. Frost only the background so every
+   option is readable as soon as the positioned list is shown. */
 .swan-choice {
   display: inline-flex;
   align-items: center;
@@ -131,12 +132,13 @@ html[style*="overflow: hidden"] .swan-rail, body[style*="overflow: hidden"] .swa
 .swan-choice:disabled { opacity: .52; cursor: default }
 .swan-choice-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .swan-choice[data-unset] .swan-choice-text { color: var(--muted-foreground) }
-.swan-choice .swan-chevron { flex: none; opacity: .68; transition: rotate .2s ease }
+.swan-choice .swan-chevron { flex: none; opacity: .68; transition: rotate .12s ease }
 .swan-choice[aria-expanded=true] .swan-chevron { rotate: 180deg }
-.swan-options[data-glass-popup] {
+.swan-options {
   --option-ink: var(--foreground);
-  --option-accent: var(--kind-improved);
+  --option-accent: #164fb8;
   --swan-options-max-height: min(305px, max(0px, calc(var(--available-height, 80dvh) - 14px)));
+  box-sizing: border-box;
   min-width: min(max(150px, var(--anchor-width, 0px)), calc(100dvw - 24px));
   max-width: min(max(350px, var(--anchor-width, 0px)), calc(100dvw - 24px));
   max-height: min(319px, var(--available-height, 80dvh));
@@ -147,12 +149,24 @@ html[style*="overflow: hidden"] .swan-rail, body[style*="overflow: hidden"] .swa
   line-height: 1.45;
   text-align: start;
   color: var(--option-ink);
+  border: 1px solid var(--border-strong);
   border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 #ffffff29, 0 2px 5px #0714250d, 0 15px 46px #0615302e;
   z-index: 130;
 }
-.swan-options[data-glass-tone=dark] { --option-ink: #f6f7fa; --option-accent: #90bfff; color-scheme: dark }
-.swan-options[data-glass-tone=light] { --option-ink: #17191e; --option-accent: #164fb8; color-scheme: light }
-.swan-options[data-glass-popup] .swan-options-list[role=listbox] {
+[data-theme=dark] .swan-options {
+  --option-accent: #90bfff;
+  box-shadow: inset 0 1px 0 #ffffff12, 0 15px 46px #0006;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .swan-options {
+    background: color-mix(in srgb, var(--surface) 91%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(1.3);
+    backdrop-filter: blur(12px) saturate(1.3);
+  }
+}
+.swan-options .swan-options-list[role=listbox] {
   position: relative;
   display: block;
   max-height: var(--swan-options-max-height, min(305px, calc(80dvh - 14px)));
@@ -163,8 +177,6 @@ html[style*="overflow: hidden"] .swan-rail, body[style*="overflow: hidden"] .swa
   border-radius: 16px;
   outline: none;
 }
-/* Clip the glass entrance at the last row, not at the scroll viewport.
-   Only the natural height of the options should trigger a scrollbar. */
 .swan-option-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -185,7 +197,6 @@ html[style*="overflow: hidden"] .swan-rail, body[style*="overflow: hidden"] .swa
   font-weight: 480;
   user-select: none;
   overflow-wrap: anywhere;
-  transition: background-color .12s ease;
 }
 .swan-options .swan-option > svg { flex: none; visibility: hidden }
 .swan-option:is([data-selected],[aria-selected=true]) {
@@ -195,6 +206,7 @@ html[style*="overflow: hidden"] .swan-rail, body[style*="overflow: hidden"] .swa
 }
 .swan-options .swan-option:is([data-selected],[aria-selected=true]) > svg { visibility: visible }
 .swan-option[data-highlighted] { background-color: color-mix(in srgb, var(--option-ink) 8%, transparent) }
+.swan-option:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px }
 .swan-option[data-selected][data-highlighted] { background-color: color-mix(in srgb, var(--option-accent) 14%, transparent) }
 .swan-options .swan-option[data-disabled] { opacity: .42; cursor: not-allowed }
 @media (pointer: coarse) {
@@ -308,7 +320,7 @@ textarea[data-slot=select-form-input][aria-hidden] { min-height: 0; min-width: 0
 :where([data-slot=table],.air-table table) tbody tr:is(:hover,:focus-within) { background: var(--swan-hover) }
 @media (prefers-reduced-motion: reduce) {
   .swan-rail > span, .swan-rail > span::after, .swan-choice, .swan-choice .swan-chevron,
-  .swan-options .swan-option, input[type=checkbox], input[type=checkbox]::after { transition: none }
+  input[type=checkbox], input[type=checkbox]::after { transition: none }
 }
 @media (forced-colors: active) {
   .swan-option[data-highlighted], .swan-option[data-selected] { outline: 1px solid Highlight; outline-offset: -2px }

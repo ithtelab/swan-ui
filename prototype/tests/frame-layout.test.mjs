@@ -54,14 +54,27 @@ function layoutFrame({site=true,tile=false,height=6400}={}) {
   const on=(name,handler)=>{events[name]=handler}
   const env={
     parent,innerWidth:1280,innerHeight:800,scrollX:0,scrollY:0,
+    HTMLImageElement:class {}, HTMLMediaElement:class {},
     scrollTo:()=>{env.scrollY=0},addEventListener:on,setTimeout:()=>1,
     ResizeObserver:class {observe(){}},
     document:{body,documentElement:root,getElementById:()=>body,addEventListener:on,querySelectorAll:()=>[]}
   }
   runInNewContext(doc.match(/<script>([\s\S]*?)<\/script>/)[1],env)
   events.DOMContentLoaded()
-  return {env,styles,messages,send:data=>events.message({source:parent,data})}
+  return {env,styles,messages,events,send:data=>events.message({source:parent,data})}
 }
+test('详情缺图时提示，接管早期预览时再次同步，原图恢复后清除',()=>{
+  for(const tile of [false,true]){
+    const {env,messages,events,send}=layoutFrame({tile})
+    const target=Object.assign(new env.HTMLImageElement(),{currentSrc:'https://example.test/cover.png',isConnected:true,naturalWidth:0,dataset:{}})
+    events.error({target})
+    send('swan:fit')
+    assert.equal(messages.filter(v=>v==='swan:images-missing').length,tile?0:2)
+    target.naturalWidth=700
+    events.load({target})
+    assert.equal(messages.includes('swan:images-ok'),!tile)
+  }
+})
 test('长网页预览允许滚动，布局重算和切换原始大小不重置位置',()=>{
   const frame=layoutFrame()
   assert.ok(frame.messages.includes('swan:ready'))
@@ -103,6 +116,23 @@ test('原图、缓存及独立素材域名可切换，来源只取自快照',asy
   assert.equal(cdn.link(asset),'https://static.example.com/swan/'+name)
   assert.ok(assetPolicy('img-src https:; connect-src data:','https://ui.example.com',cdn.base).includes('https://static.example.com/swan/'))
   assert.equal(mediaStore({dir,mode:'direct'}).localize(html).html,html)
+})
+test('已校验的本地 WebP 可匹配快照原图，不扩大远程下载范围',async t=>{
+  const dir=await temp(t)
+  const url='https://archive.example.com/_assets/portrait.png?w=800&q=85'
+  const prefix='https://images.higgs.ai/?url=https%3A%2F%2Fexample.com%2Fhf_'
+  const id='20261218_120000_'+'a'.repeat(36)
+  const full=prefix+id+'.png&w=1280&q=85'
+  for(const key of [url,full])await writeFile(join(dir,keyFor(key)+'.webp'),'test')
+  const local=mediaStore({dir,mode:'local',registeredOnly:true,base:'/preview-assets/'})
+  assert.deepEqual(extractMedia(url),[])
+  assert.equal(local.link(url+'0'),undefined)
+  const html=local.localize('<img src="'+url.replace('&','&amp;')+'">').html
+  assert.equal(html,'<img src="/preview-assets/'+keyFor(url)+'.webp">')
+  const script=local.localize("const U=id=>'"+prefix+"'+id+'.png&w=1280&q=85';U('"+id+"')").html
+  assert.equal(runInNewContext(script),'/preview-assets/'+keyFor(full)+'.webp')
+  const literal=local.localize("const P = '"+prefix+"';const FACE = P + '"+id+".png&w=1280&q=85';FACE").html
+  assert.equal(runInNewContext(literal),'/preview-assets/'+keyFor(full)+'.webp')
 })
 test('本地素材响应支持视频分段请求，拒绝未知散列',async t=>{
   const dir=await temp(t)

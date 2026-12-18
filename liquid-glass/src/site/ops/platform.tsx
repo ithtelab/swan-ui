@@ -59,7 +59,6 @@ export function Platform({demo,...props}:Management & {demo:boolean}){
     <div className="pm-sidebar">
       <div className="pm-title">
         <h1>平台运营</h1>
-        <a href="/" target="_blank" rel="noreferrer" aria-label="访问网站" data-swan-hint="访问网站"><Icon name="out"/></a>
       </div>
       <nav className="pm-menu" aria-label="平台运营">
         {groups.map(({label,items})=>items.length>0&&<div key={label} role="group" aria-label={label}>

@@ -2,11 +2,20 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-test('controls.css 在 .swan-options[data-glass-popup] 上读取非继承的 --available-height 并通过可继承变量传给滚动列表', () => {
+test('站内选择器直接使用 SDK 的触发与定位，选项可见性不依赖 WebGL 或错峰入场', () => {
+  const source = readFileSync(new URL('../src/site/controls/choice.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/site/controls/controls.css', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /GlassPopup|data-glass-popup|--glass-i/)
+  assert.match(source, /<SelectContent\s+data-glass-skip/)
+  assert.match(css, /\.swan-options\s*\{[^}]*backdrop-filter:\s*blur\(/)
+  assert.doesNotMatch(css, /\.swan-(?:options(?:-list)?|option)\s*\{[^}]*(?:opacity:\s*0|animation:)/)
+})
+
+test('controls.css 在 .swan-options 上读取非继承的 --available-height 并通过可继承变量传给滚动列表', () => {
   const css = readFileSync(new URL('../src/site/controls/controls.css', import.meta.url), 'utf8')
 
-  const popupRule = css.match(/\.swan-options\[data-glass-popup\]\s*\{[\s\S]*?\}/)
-  assert.ok(popupRule, '应存在 .swan-options[data-glass-popup] 规则')
+  const popupRule = css.match(/\.swan-options\s*\{[\s\S]*?\}/)
+  assert.ok(popupRule, '应存在 .swan-options 规则')
   assert.match(
     popupRule[0],
     /--swan-options-max-height:\s*min\(305px,\s*max\(0px,\s*calc\(var\(--available-height,\s*80dvh\)\s*-\s*14px\)\)\)/,
@@ -18,7 +27,7 @@ test('controls.css 在 .swan-options[data-glass-popup] 上读取非继承的 --a
     'popup 容器自身也应受 --available-height 约束',
   )
 
-  const listRule = css.match(/\.swan-options\[data-glass-popup\]\s+\.swan-options-list\[role=listbox\]\s*\{[\s\S]*?\}/)
+  const listRule = css.match(/\.swan-options\s+\.swan-options-list\[role=listbox\]\s*\{[\s\S]*?\}/)
   assert.ok(listRule, '应存在 .swan-options-list[role=listbox] 规则')
   assert.match(
     listRule[0],
@@ -35,7 +44,7 @@ test('controls.css 在 .swan-options[data-glass-popup] 上读取非继承的 --a
 test('横屏低高度(768×320)、窄屏(320×568)与桌面放大几何对照：长列表不越界、短列表不产生多余滚动', () => {
   const collisionPadding = 12
   const sideOffset = 7
-  const popupPaddingY = 12 // 6px * 2
+  const popupPaddingY = 14 // (6px padding + 1px border) * 2
 
   const cases = [
     { name: '768x320 横屏来源菜单', vh: 320, triggerTop: 148, triggerBottom: 184, naturalListHeight: 260 },

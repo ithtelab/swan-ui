@@ -7,6 +7,7 @@ import type { Locale } from './i18n'
 
 type Publication = {
   hidden: ReadonlySet<string>
+  policy: {signupEmail:boolean; email:boolean}
   registration: boolean
   inviteOnly: boolean
   analytics: boolean
@@ -17,7 +18,7 @@ type Publication = {
 }
 
 const initial: Publication = {
-  hidden: new Set(), registration: false, inviteOnly:false, analytics: false, announcement: '', demo: false, generation: 0,
+  hidden: new Set(), policy:{signupEmail:false,email:false}, registration: false, inviteOnly:false, analytics: false, announcement: '', demo: false, generation: 0,
 }
 const Context = createContext(initial)
 
@@ -40,15 +41,16 @@ export function PublicationProvider({ children }: { children: ReactNode }) {
         if (ctrl.signal.aborted || !Array.isArray(data?.hidden) || !Number.isInteger(data.revision)) return
         set(prev => {
           const changed = prev.revision !== data.revision
+          const policy = {signupEmail:data.policy?.signupEmail === true, email:data.policy?.email === true}
           const registration = data.registration === true
           const inviteOnly = registration && data.inviteOnly === true
           const analytics = data.analytics === true
           const announcement = typeof data.announcement === 'string' ? data.announcement.trim() : ''
           const demo = data.demo === true
-          if (!changed && prev.registration === registration && prev.inviteOnly === inviteOnly && prev.analytics === analytics && prev.announcement === announcement && prev.demo === demo) return prev
+          if (!changed && prev.policy.signupEmail===policy.signupEmail && prev.policy.email===policy.email && prev.registration === registration && prev.inviteOnly === inviteOnly && prev.analytics === analytics && prev.announcement === announcement && prev.demo === demo) return prev
           return {
             hidden: changed ? new Set<string>(data.hidden) : prev.hidden,
-            revision: data.revision, registration, inviteOnly, analytics, announcement, demo,
+            revision: data.revision, policy, registration, inviteOnly, analytics, announcement, demo,
             // Initial index requests already read the active revision.
             generation: prev.generation + (changed && prev.revision !== undefined ? 1 : 0),
           }

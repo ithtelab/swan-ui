@@ -4,6 +4,7 @@ import { Suspense, lazy, createContext, useContext, useEffect, useRef, useState,
 import { GlassButton, GlassButtonGroupItem } from '@/components/liquid-glass'
 import { LOCALE_KEY, SWAN_ORIGIN, localizedPath, type Locale } from './i18n'
 const SignIn=lazy(()=>import('./sign-in').then(({SignIn})=>({default:SignIn})))
+const FeedbackDialog=lazy(()=>import('./space/feedback-dialog'))
 import { usePublication } from './publication'
 import { createAccountSessionController, type AccountProfile, type SessionNotice } from './account-session'
 
@@ -18,6 +19,7 @@ export type Profile = AccountProfile
 type Account = {
   profile: Profile | null
   enter: (continuation?: (signed: Profile) => void) => void
+  report: (resource: string, trigger: HTMLElement) => void
   change: (operation: 'visit' | 'bookmark', slug: string, signed?:Profile) => Promise<void>
 }
 const Context = createContext<Account | null>(null)
@@ -27,11 +29,14 @@ export function SwanAccount({ locale, children }: { locale: Locale; children: Re
   const [profile, setProfileState] = useState<Profile | null>(null)
   const profileRef = useRef<Profile | null>(null)
   const [open, setOpen] = useState<false | true | SessionNotice>(false)
+  // Public details can remount while their access is refreshed after sign-in.
+  const [feedback, setFeedback] = useState<{ resource: string; account: string; trigger: HTMLElement }>()
   const version = useRef(0)
   // Shared by all renders. Ordinary profile updates keep in-flight writes valid.
   const authGeneration = useRef(0)
   const afterSignIn = useRef<((signed: Profile)=>void) | undefined>(undefined)
   function updateProfile(next: Profile | null) {
+    if (profileRef.current?.user.id !== next?.user.id) setFeedback(undefined)
     profileRef.current = next
     setProfileState(next)
   }
@@ -115,8 +120,23 @@ export function SwanAccount({ locale, children }: { locale: Locale; children: Re
     return sessionController.change(operation, slug, signed)
   }
 
-  return <Context.Provider value={{ profile, enter, change }}>
+  function report(resource: string, trigger: HTMLElement) {
+    enter(signed => setFeedback({ resource, trigger, account: signed.user.id }))
+  }
+
+  return <Context.Provider value={{ profile, enter, change, report }}>
     {children}
+    {feedback && feedback.account === profile?.user.id && <Suspense fallback={null}>
+      <FeedbackDialog locale={locale} resource={feedback.resource} account={feedback.account}
+        trigger={feedback.trigger} onClose={() => setFeedback(undefined)}
+        onExpired={() => {
+          if (profileRef.current?.user.id !== feedback.account) return
+          version.current++
+          authGeneration.current++
+          updateProfile(null)
+          openSignInDialog(signed => setFeedback({ ...feedback, account: signed.user.id }))
+        }}/>
+    </Suspense>}
     {open && <Suspense fallback={null}><SignIn locale={locale} notice={open===true ? undefined : open} onClose={() => {
       authGeneration.current++
       afterSignIn.current=undefined

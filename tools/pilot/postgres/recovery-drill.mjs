@@ -32,16 +32,16 @@ async function trial(db, source, trusted) {
     await assert.rejects(load({ manifest, batch: sealBatch(changed) }), /unexpected table layout/)
   }
   await assert.rejects(load({ manifest, batch: sealBatch(missingRow) }), /baseline mismatch/)
-  await assert.rejects(load({ manifest: { ...manifest, format: 2 }, batch }), /baseline mismatch/)
+  await assert.rejects(load({ manifest: { ...manifest, format: 1 }, batch }), /baseline mismatch/)
 
-  // migrate() validates 001 itself. Also reject a target containing 001 plus
+  // migrate() validates both steps. Also reject a target containing
   // an unknown later version, before either a first import or a retry.
   const packet = { manifest, batch }
   await db.query('BEGIN')
   try {
-    await db.query("INSERT INTO public.pilot_migrations VALUES (2,'unknown')")
+    await db.query("INSERT INTO public.pilot_migrations VALUES (3,'unknown')")
     await assert.rejects(load(packet), /migration history mismatch/)
-    await db.query('DELETE FROM public.pilot_migrations WHERE version=2')
+    await db.query('DELETE FROM public.pilot_migrations WHERE version=3')
     await db.query("UPDATE public.pilot_migrations SET digest='changed' WHERE version=1")
     await assert.rejects(load(packet), /migration history mismatch/)
   } finally {
@@ -64,7 +64,7 @@ async function trial(db, source, trusted) {
   assert.equal(rows, trusted.tables.reduce((sum, t) => sum + t.rows, 0))
   assert.equal(digest, trusted.digest)
   assert.equal(orphans, 0)
-  assert.equal(links, 42)
+  assert.equal(links, 44)
   assert.deepEqual(details, Object.fromEntries(trusted.tables.map(({ name, ...summary }) => [name, summary])))
   return {
     postgres, tables: count, rows, links, orphans, digest, details,
@@ -221,7 +221,7 @@ try {
       assert.deepEqual(baseline(source.inventory, readBatch(source)), trusted)
       stage = 'cleanup'
       return {
-        format: trusted.format, migration: trusted.migration, schema: trusted.schema,
+        format: trusted.format, migrations: trusted.migrations, schema: trusted.schema,
         importMs, verification, recovery,
       }
     })

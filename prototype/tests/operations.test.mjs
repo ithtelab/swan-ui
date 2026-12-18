@@ -15,7 +15,7 @@ const check = (ok,message,status) => {
 }
 const rejects = (fn,status) => assert.throws(fn, err => err.status === status)
 
-function fixture(t, disk = false) {
+function fixture(t, disk = false, localGate = false) {
   const root = disk && mkdtempSync(join(tmpdir(),'swan-operations-'))
   const path = name => disk ? join(root,name) : ':memory:'
   const db = new DatabaseSync(path('users.db'))
@@ -31,7 +31,7 @@ function fixture(t, disk = false) {
     insert.run(id, name, name.toLowerCase(), JSON.stringify({saved:['button','tabs'], recent:['private']}))
   }
   for (const person of [owner,staff,member]) add(person)
-  const ops = openOperations({db, file:path('ops.db'), check})
+  const ops = openOperations({db, file:path('ops.db'), check, localGate})
   const resources = Array.from({length:25}, (_,i) => ({
     id:'demo-'+i, title:'示例 '+i, category:'buttons', author:'测试作者',
     path:'/components/demo-'+i, source:i < 20 ? 'glass' : 'community', internal:'private',
@@ -49,6 +49,25 @@ function fixture(t, disk = false) {
   }
   return {db,ops,call,add,resources,path,cli,root}
 }
+
+test('人机验证仅站长可改，持久化并记录审计，过期表单不能覆盖安全设置',t=>{
+  const {db,ops,call}=fixture(t,false,true)
+  ops.bootstrap('a')
+  const base=call('settings')
+  assert.equal(base.humanMode,'image')
+  assert.equal(ops.config().humanMode,undefined)
+  const update=(humanMode,previousHumanMode='image',actor=owner)=>call('settings',{actor,data:{...base,humanMode,previousHumanMode}})
+  rejects(()=>update('off','image',staff),403)
+  rejects(()=>update('invalid'),400)
+  assert.equal(update('silent').humanMode,'silent')
+  rejects(()=>update('off'),409)
+  assert.equal(ops.humanMode(),'silent')
+  assert.equal(update('off','silent').humanMode,'off')
+  assert.equal(call('settings',{data:ops.config()}).humanMode,'off')
+  assert.equal(db.prepare("SELECT settings FROM ops.preferences WHERE name='humanMode'").get().settings,'"off"')
+  assert.equal(update('image','off').humanMode,'image')
+  assert.equal(db.prepare("SELECT count(*) AS n FROM ops.audit WHERE detail LIKE '%人机验证%'").get().n,3)
+})
 
 test('首次注册不提权，初始化仅支持现有账号且不能重复，原有登录失效', t => {
   const {db,ops,call} = fixture(t)

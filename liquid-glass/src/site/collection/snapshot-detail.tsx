@@ -153,7 +153,7 @@ function SnapshotBody({ id, locale }: { id: string; locale: Locale }) {
         <div className="sw-item-label">
           <h1 dir="auto" className="font-display">{item.title}</h1>
           <p className="sw-author">
-            <span>{[item.author, category, t.license + ' ' + (item.license || t.unknown)].filter(Boolean).join(' · ')}</span>
+            <span>{[item.author, category, item.license?.trim() && t.license + ' ' + item.license.trim()].filter(Boolean).join(' · ')}</span>
             {source && <a href={source.href} target="_blank" rel="noopener noreferrer">{source.domain}<HugeiconsIcon icon={ArrowUpRight01Icon} size={13} aria-hidden/></a>}
           </p>
         </div>

@@ -1326,7 +1326,8 @@ export function PublicCollection({
           const creatorName = (item.credit || item.author || item.creator || '').trim() || t.unknownCreator
           const kind = typeof item.kind === 'string' && ['component', 'site', 'inspiration'].includes(item.kind)
             ? w[item.kind as 'component' | 'site' | 'inspiration'] : ''
-          const license = item.license === 'reference' ? t.referenceOnly : item.license || t.notSpecified
+          const imported = /^(?:21st|ms)-[a-f0-9]{20}$/i.test(item.work) || /^(?:21st|motionsites)$/i.test(rawSource)
+          const license = item.license === 'reference' ? t.referenceOnly : item.license?.trim() || (imported ? '' : t.notSpecified)
           return <li className="co-work" key={item.work + ':' + index}>
             <a className="co-work-art" href={workHref} aria-label={t.openWork + ': ' + (item.title || item.work)}>
               <CollectionCover item={item} label={item.title || item.work}/>
@@ -1344,7 +1345,7 @@ export function PublicCollection({
                   <a href={localizedSource} target={localizedSource.startsWith('/') ? undefined : '_blank'}
                     rel={localizedSource.startsWith('/') ? undefined : 'noopener noreferrer ugc nofollow'}><bdi>{sourceLabel(item, locale)}</bdi>{!localizedSource.startsWith('/') && <Icon name="out" size={12}/>}</a> :
                   <bdi>{sourceLabel(item, locale)}</bdi>}</dd></div>
-                <div><dt>{t.license}</dt><dd><bdi>{license}</bdi></dd></div>
+                {license && <div><dt>{t.license}</dt><dd><bdi>{license}</bdi></dd></div>}
               </dl>
             </div>
           </li>

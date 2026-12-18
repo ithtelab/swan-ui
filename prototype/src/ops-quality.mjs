@@ -99,16 +99,12 @@ function allowedParams(params, allowed, check) {
 export function canonicalQualityUrl(input) {
   const raw = plainText(input, 800)
   if (!raw) return ''
-  if (raw.startsWith('/') && !raw.startsWith('//')) {
-    try {
-      const local = new URL(raw, 'https://swan.invalid')
-      return (local.pathname.replace(/\/+$/, '') || '/') + local.search
-    } catch { return '' }
-  }
+  const local = raw.startsWith('/') && !raw.startsWith('//')
   let url
-  try { url = new URL(raw) } catch { return '' }
+  try { url = local ? new URL(raw, 'https://swan.invalid') : new URL(raw) } catch { return '' }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return ''
-  const host = url.hostname.toLowerCase().replace(/^www\./, '')
+  if (local && url.origin !== 'https://swan.invalid') return ''
+  const host = local ? '' : url.host.toLowerCase().replace(/^www\./, '')
   const path = url.pathname.replace(/\/+$/, '') || '/'
   const ignored = /^(?:utm_.+|ref|referrer|fbclid|gclid|mc_cid|mc_eid)$/i
   const query = [...url.searchParams.entries()].filter(([key]) => !ignored.test(key))
@@ -116,6 +112,29 @@ export function canonicalQualityUrl(input) {
   if (path === '/' && !query.length) return ''
   const search = query.length ? '?' + new URLSearchParams(query).toString() : ''
   return host + path + search
+}
+
+// A shared attribution (repository, profile, library or category) identifies
+// the source, not an individual work. Only compare links with a work locator.
+function workUrlKey(canonical) {
+  if (!canonical) return ''
+  const url = new URL(canonical.startsWith('/') ? 'https://swan.invalid' + canonical : 'https://' + canonical)
+  const segments = url.pathname.split('/').filter(Boolean)
+  const host = url.hostname.replace(/\.$/, '')
+  if (host === 'github.com' || host === 'raw.githubusercontent.com') {
+    const file = host === 'github.com'
+      ? segments.length >= 5 && ['blob', 'raw'].includes(segments[2])
+      : segments.length >= 4
+    return file && /\.(?:[cm]?[jt]sx?|vue|svelte|css|html|swift|dart|kt)$/i.test(segments.at(-1)) ? canonical : ''
+  }
+  const generic = /^(?:all|index(?:\.html?)?|browse|categories|library|popular|featured|latest|search|21st|ui)$/i
+  if ([...url.searchParams].some(([key, value]) =>
+    /^(?:item|project|work|component|design|template|id)$/i.test(key) && value.trim() && !generic.test(value.trim()))) return canonical
+  const route = segments.at(-2) || ''
+  const slug = segments.at(-1) || ''
+  if (generic.test(slug)) return ''
+  return /^(?:items?|projects?|works?|components?|designs?|templates?|examples?|inspiration|sites?|shots?|pens?|file|gallery)$/i.test(route)
+    ? canonical : ''
 }
 
 export function qualityTitleKeys(title) {
@@ -277,14 +296,15 @@ export function generateQualitySignals(resources, options = {}) {
       push(stems, keys.stem, resource.id)
       if (keys.tokens.length >= 2) push(orderless, keys.sorted, resource.id)
     }
-    push(urls, resource.canonicalUrl, resource.id)
+    push(urls, workUrlKey(resource.canonicalUrl), resource.id)
     if (/^[a-z0-9:_-]{8,160}$/i.test(resource.fingerprint)) push(hashes, resource.fingerprint, resource.id)
   }
+  // Reserve the bounded queue for the strongest evidence first.
+  groups(hashes, 'source_fingerprint')
+  groups(urls, 'url')
   groups(exact, 'title_exact')
   groups(stems, 'title_exact')
   groups(orderless, 'title_similar')
-  groups(urls, 'url')
-  groups(hashes, 'source_fingerprint')
   // Catch extra suffix words without comparing every pair in a large catalog.
   const blocks = new Map()
   for (const resource of list) {
@@ -318,7 +338,7 @@ export function generateQualitySignals(resources, options = {}) {
   }
   const signalOrder = ['source_fingerprint', 'url', 'title_exact', 'title_similar']
   const signalLabels = {
-    source_fingerprint:'源码指纹一致', url:'标准化来源地址一致', title_exact:'标题标准化后一致', title_similar:'标题词语高度重合',
+    source_fingerprint:'源码指纹一致', url:'具体作品地址一致', title_exact:'标题标准化后一致', title_similar:'标题词语高度重合',
   }
   for (const [key, set] of [...pairSignals.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const ids = key.split('\u0000')
@@ -374,18 +394,7 @@ export function generateQualitySignals(resources, options = {}) {
     manualReviewed:null, wcagCertified:null,
   }
   const unreviewed = new Map()
-  for (const resource of list) {
-    const audit = accessibilityAudit(resource)
-    if (audit.failures.length) a11ySummary.failed++
-    if (resource.requiredAccessibilityReview) a11ySummary.manualRequired++
-    if (audit.manualComplete) a11ySummary.manualDeclared++
-    if (!resource.requiredAccessibilityReview) {
-      const group = unreviewed.get(resource.sourceType) || []
-      group.push(resource)
-      unreviewed.set(resource.sourceType, group)
-      continue
-    }
-    if (!audit.failures.length && audit.manualComplete) continue
+  const addReview = (resource, audit = accessibilityAudit(resource)) => {
     add('accessibility', audit.failures.length ? audit.failures[0].id : 'manual_review',
       'accessibility:' + resource.id, audit.failures.some(item => item.id !== 'title') ? 'high' :
         audit.failures.length ? 'medium' : 'low',
@@ -395,8 +404,26 @@ export function generateQualitySignals(resources, options = {}) {
       [resource.id], {scope:'resource', checks:audit.checks, failures:audit.failures,
         manualComplete:audit.manualComplete, wcagCertified:false, resource:resourceRef(resource)})
   }
+  for (const resource of list) {
+    const audit = accessibilityAudit(resource)
+    if (audit.failures.length) a11ySummary.failed++
+    if (resource.requiredAccessibilityReview) a11ySummary.manualRequired++
+    if (audit.manualComplete) a11ySummary.manualDeclared++
+    if (!audit.failures.length && audit.manualComplete) continue
+    if (audit.failures.length || Object.values(audit.manual).some(value => value !== 'not_tested')) {
+      addReview(resource, audit)
+      continue
+    }
+    const group = unreviewed.get(resource.sourceType) || []
+    group.push(resource)
+    unreviewed.set(resource.sourceType, group)
+  }
   for (const sourceType of [...unreviewed.keys()].sort()) {
     const affected = unreviewed.get(sourceType)
+    if (affected.length === 1 && affected[0].requiredAccessibilityReview) {
+      addReview(affected[0])
+      continue
+    }
     const label = SOURCE_LABELS[sourceType] || sourceType
     add('accessibility', 'unreviewed:' + sourceType, 'accessibility:unreviewed:' + sourceType, 'info',
       `可访问性待复核 · ${label}`,
@@ -609,7 +636,7 @@ export function opsQuality(ctx, options = {}) {
   const reactivateCase = db.prepare(`UPDATE ops.quality_cases SET active=1,last_seen=?,version=version+1,
     updated=?,review_again=CASE WHEN status='resolved' THEN 1 ELSE review_again END WHERE id=?`)
   const touchCase = db.prepare('UPDATE ops.quality_cases SET last_seen=? WHERE id=?')
-  const deactivateCase = db.prepare('UPDATE ops.quality_cases SET active=0 WHERE id=?')
+  const deactivateCase = db.prepare('UPDATE ops.quality_cases SET active=0,version=version+1,updated=? WHERE id=?')
   const insertNote = db.prepare(`INSERT INTO ops.quality_notes(case_id,actor,actor_name,kind,message,at)
     VALUES(?,?,?,?,?,?)`)
   const insertRun = db.prepare(`INSERT INTO ops.quality_runs(id,actor,actor_name,at,resources,added,updated,deactivated,summary)
@@ -711,18 +738,19 @@ export function opsQuality(ctx, options = {}) {
             updated++
           } else if (!existing.active) {
             reactivateCase.run(time, time, descriptor.id)
+            updated++
           } else touchCase.run(time, descriptor.id)
         }
       }
       let deactivated = 0
       for (const id of activeBefore) {
         if (seen.has(id)) continue
-        if (deactivateCase.run(id).changes) deactivated++
+        if (deactivateCase.run(time, id).changes) deactivated++
       }
       const summary = {...generated.stats, at:time}
       const id = randomUUID().replaceAll('-', '').slice(0, 20)
       insertRun.run(id, principal.id, principal.name, time, resources.length, added, updated, deactivated, JSON.stringify(summary))
-      db.prepare('DELETE FROM ops.quality_runs WHERE id IN (SELECT id FROM ops.quality_runs ORDER BY at DESC,id DESC LIMIT -1 OFFSET 100)').run()
+      db.prepare('DELETE FROM ops.quality_runs WHERE id IN (SELECT id FROM ops.quality_runs ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET 100)').run()
       audit(principal, '扫描质量信号', '质量队列',
         `资源 ${resources.length} · 新增 ${added} · 更新 ${updated} · 信号消失 ${deactivated}`)
       bumpRevision.run()
@@ -792,24 +820,31 @@ export function opsQuality(ctx, options = {}) {
     }
   }
 
-  function summarizeRows(live) {
+  const pendingReview = item => item.active && (item.status === 'open' || item.status === 'assigned' || item.reviewAgain)
+
+  function matchesStatus(item, status) {
+    if (status === 'archived') return !item.active
+    if (status === 'pending') return pendingReview(item)
+    return item.active && (status === 'all' || item.status === status)
+  }
+
+  function summarizeRows(all) {
     const byStatus = {open:0, assigned:0, deferred:0, resolved:0}
     const byKind = {duplicate:0, metadata:0, preview:0, accessibility:0, report:0}
     const bySeverity = {high:0, medium:0, low:0, info:0}
-    let active = 0, unavailable = 0, reviewAgain = 0
-    const all = allCases()
-    for (const row of all) {
-      const safe = safeRow(row, live)
+    let archived = 0, pending = 0, unavailable = 0, reviewAgain = 0
+    for (const safe of all) {
       if (safe.unavailable) { unavailable++; continue }
       const view = safe.view
+      if (!view.active) { archived++; continue }
       byStatus[view.status] = (byStatus[view.status] || 0) + 1
       byKind[view.kind] = (byKind[view.kind] || 0) + 1
       bySeverity[view.severity] = (bySeverity[view.severity] || 0) + 1
-      if (view.active) active++
+      if (pendingReview(view)) pending++
       if (view.reviewAgain) reviewAgain++
     }
     const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0)
-    return {rowCount:all.length, total, active, unavailable, reviewAgain, byStatus, byKind, bySeverity}
+    return {rowCount:all.length, total, active:total, pending, archived, unavailable, reviewAgain, byStatus, byKind, bySeverity}
   }
 
   function notesFor(id) {
@@ -839,7 +874,7 @@ export function opsQuality(ctx, options = {}) {
     const page = Number(params.get('page') || 1)
     const size = Number(params.get('size') || 12)
     const id = params.get('id') || ''
-    check(['all', 'open', 'assigned', 'deferred', 'resolved'].includes(status), '未知的质量状态。', 400)
+    check(['all', 'pending', 'archived', 'open', 'assigned', 'deferred', 'resolved'].includes(status), '未知的质量状态。', 400)
     check(['all', ...Object.keys(KIND_LABELS)].includes(kind), '未知的质量类型。', 400)
     check(['all', ...Object.keys(SEVERITY_LABELS)].includes(severity), '未知的严重程度。', 400)
     check(assignee === 'all' || assignee === 'me' || assignee === 'unassigned' || ACCOUNT_ID.test(assignee),
@@ -848,8 +883,9 @@ export function opsQuality(ctx, options = {}) {
       '搜索或分页参数无效。', 400)
     check(!id || CASE_ID.test(id), '质量事项标识无效。', 400)
     const live = liveCatalogMap()
-    const counts = summarizeRows(live)
-    const latestRun = db.prepare('SELECT * FROM ops.quality_runs ORDER BY at DESC,id DESC LIMIT 1').get()
+    const all = allCases().map(row => safeRow(row, live))
+    const counts = summarizeRows(all)
+    const latestRun = db.prepare('SELECT * FROM ops.quality_runs ORDER BY at DESC,rowid DESC LIMIT 1').get()
     const canManage = roles.can(principal, 'quality.manage')
     const base = {
       counts,
@@ -871,15 +907,9 @@ export function opsQuality(ctx, options = {}) {
       staleScan:latestRun ? (now() - latestRun.at > 7 * day) : null,
     }
     if (view === 'summary') return base
-    const current = new Map(live)
-    const all = []
-    for (const row of allCases()) {
-      const safe = safeRow(row, current)
-      if (safe.unavailable) continue
-      all.push(safe)
-    }
-    const filtered = all.filter(({view:item}) => {
-      if (status !== 'all' && item.status !== status) return false
+    const visible = all.filter(item => !item.unavailable)
+    const filtered = visible.filter(({view:item}) => {
+      if (!matchesStatus(item, status)) return false
       if (kind !== 'all' && item.kind !== kind) return false
       if (severity !== 'all' && item.severity !== severity) return false
       if (assignee === 'unassigned' && item.assignee) return false
@@ -903,11 +933,11 @@ export function opsQuality(ctx, options = {}) {
     const items = filtered.slice((currentPage - 1) * size, currentPage * size).map(item => item.view)
     let selected = null
     if (id) {
-      const found = all.find(item => item.view.id === id)
+      const found = visible.find(item => item.view.id === id)
       check(found, '质量事项不存在或目标当前不可见。', 404)
-      selected = detailView(found, current)
+      selected = detailView(found, live)
     } else if (items.length) {
-      selected = detailView(all.find(item => item.view.id === items[0].id), current)
+      selected = detailView(visible.find(item => item.view.id === items[0].id), live)
     }
     return {...base, view, items, selected, total, page:currentPage, pages, size,
       assignees:roles.staffWith('quality.manage'),
@@ -981,11 +1011,11 @@ export function opsQuality(ctx, options = {}) {
   }
 
   function transitionAllowed(row, op, checkFn) {
+    checkFn(row.active === 1 || op === 'note', '信号已消失，已归档事项仅可补充备注。', 409)
     if (op === 'assign') {
-      checkFn(row.active === 1, '信号已经消失，请重新扫描或重新打开事项后再指派。', 409)
       checkFn(row.status !== 'resolved', '已解决的事项请先重新打开。', 409)
     } else if (op === 'defer') {
-      checkFn(row.active === 1 && ['open', 'assigned'].includes(row.status), '只有待处理或已指派事项可以暂缓。', 409)
+      checkFn(['open', 'assigned'].includes(row.status), '只有待处理或已指派事项可以暂缓。', 409)
     } else if (op === 'resolve') {
       checkFn(['open', 'assigned', 'deferred'].includes(row.status), '该事项已经解决。', 409)
     } else if (op === 'reopen') {

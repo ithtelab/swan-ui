@@ -48,7 +48,12 @@ test('五语日志按日期列出天鹅 UI 的开发记录，上游保留独立�
   for(const locale of LOCALES){
     const path='../public/'+(locale==='zh'?'':locale+'/')+'changelog.md'
     const md=readFileSync(new URL(path,root),'utf8')
-    const [updates,history]=md.split('## Liquid Glass UI · '+glass[0].label)
+    const updates=md
+    const history=readFileSync(new URL(path.replace('changelog.md','liquid-glass-changelog.md'),root),'utf8')
+    assert.ok(history.includes('## Liquid Glass UI · '+glass[0].label))
+    assert.ok(history.includes('Bilal Abdullah Gürşen'))
+    assert.ok(!updates.includes('Liquid Glass UI'))
+    assert.ok(!history.includes('## '+brand(locale)+' · '))
     assert.ok(history?.includes('### v'+glass[0].releases[0].version+' — '),locale)
     for(const day of site)assert.ok(updates.includes('## '+brand(locale)+' · '+day.label),locale)
     assert.doesNotMatch(updates,/^#{2,3}\s+v\d+\./m)

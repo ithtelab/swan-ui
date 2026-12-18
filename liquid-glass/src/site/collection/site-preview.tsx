@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { useViewport } from './preview-stage'
 import type { Site } from './site-catalog'
@@ -10,8 +10,8 @@ import { siteCovers } from './site-cover'
 type Props = { item: Site; locale: Locale; fit?: boolean; tile?: boolean }
 
 export function SitePreview(props: Props) {
-  const { id, image, localImage, backup, html } = props.item
-  return <Preview key={[id, image, localImage, backup, html].join('|')} {...props} />
+  const { id, image, localImage, backup, html, concept } = props.item
+  return <Preview key={!props.tile && (html || concept) ? id : [id, image, localImage, backup, html, concept].join('|')} {...props} />
 }
 
 function Preview({ item, locale, fit = true, tile = false }: Props) {
@@ -21,15 +21,44 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   const playback = useRef<{ sync: () => void } | null>(null)
   const [visible, setVisible] = useState(!tile)
   const [hover, setHover] = useState(false)
-  const [ready, setReady] = useState(false)
+  const [started, setStarted] = useState(() => {
+    if (tile || !item.html || typeof document === 'undefined') return null
+    const candidate = document.getElementById?.('swan-first-site')?.querySelector('iframe')
+    return candidate?.dataset.src === '/api/sites/' + item.id + '/html' ? candidate : null
+  })
+  const [ready, setReady] = useState(started?.dataset.ready === 'true')
   const [problem, setProblem] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [compare, setCompare] = useState(false)
   const [index, setIndex] = useState(0)
   const [revision, retry] = useState(0)
   const cover = siteCovers(item)[index]
-  const concept = !item.html && !cover
-  // When every supplied cover fails, fall back to the same isolated renderer
-  // used for an entry without a cover. A reconstruction is always labelled.
-  const active = visible && !problem && (item.html ? !tile || !cover || hover : concept)
+  const concept = !item.html && item.concept === true
+  const hasFrame = item.html || concept
+  const active = visible && !problem && hasFrame && (!tile || !cover || (item.html && hover))
+  // moveBefore keeps the existing browsing context, scripts and downloads alive.
+  // Older engines directly render the normal iframe below.
+  useLayoutEffect(() => {
+    if (!started || !host.current) return
+    if (!active) { setStarted(null); return }
+    const owner = started.closest('#swan-first-site') as (HTMLElement & { release?: () => void }) | null
+    if (!owner || !started.isConnected || !host.current.moveBefore) {
+      owner?.release?.()
+      setStarted(null)
+      setReady(false)
+      return
+    }
+    started.className = 'ms-frame'
+    host.current.moveBefore(started, null)
+    if (started.dataset.ready) setReady(true)
+    frame.current = started
+    owner.release?.()
+    return () => {
+      started.remove()
+      frame.current = null
+    }
+  }, [started, active])
   useViewport(frame, fit, 'site', active && !tile)
   useEffect(() => {
     if (!host.current || !tile) return
@@ -67,6 +96,7 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   }, [tile])
   useEffect(() => {
     if (!active) { setReady(false); return }
+    if (ready) return
     const timeout = window.setTimeout(() => setProblem(true), 22000)
     function receive(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null') return
@@ -79,8 +109,20 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
       window.clearTimeout(timeout)
       window.removeEventListener('message', receive)
     }
-  }, [active, revision])
-  const showImage = !!cover && (tile || !item.html || problem)
+  }, [active, revision, ready])
+  useEffect(() => {
+    if (tile || !active) return
+    function receive(event: MessageEvent) {
+      if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null') return
+      if (event.data === 'swan:images-missing') setMissing(true)
+      if (event.data === 'swan:images-ok') setMissing(false)
+    }
+    window.addEventListener('message', receive)
+    return () => window.removeEventListener('message', receive)
+  }, [tile, active, revision])
+  const canCompare = !!cover && !cover.video && !tile && active
+  const viewingCover = canCompare && compare
+  const showImage = !!cover && (tile || !hasFrame || problem || viewingCover)
   const hasVideo = showImage && !!cover.video && visible
   const wantPlay = !tile || (hover && !(item.html && ready))
   const wantPlayRef = useRef(wantPlay)
@@ -188,7 +230,7 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   }, [tile, hasVideo, cover?.url])
   const t = siteWords(locale)
   return (
-    <div className="ms-viewport" ref={host} data-tile={tile || undefined} data-ready={ready || undefined}>
+    <div className="ms-viewport" ref={host} data-cover={viewingCover || undefined} data-tile={tile || undefined} data-ready={ready || undefined}>
       {showImage && (cover.video
         ? visible && <video ref={video} aria-label={tile ? undefined : item.title} aria-hidden={tile || undefined} muted loop playsInline
             controls={!tile} preload="metadata" src={cover.url + '#t=0.08'} key={cover.url}
@@ -196,15 +238,28 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
         : <img alt={tile ? '' : item.title} loading={tile ? 'lazy' : 'eager'} decoding="async"
             referrerPolicy="no-referrer" src={cover.url} key={cover.url}
             onError={() => setIndex(index + 1)} />)}
-      {active && <iframe sandbox="allow-scripts" referrerPolicy="no-referrer" ref={frame} key={revision}
+      {active && !started && <iframe sandbox="allow-scripts" referrerPolicy="no-referrer" ref={frame} key={revision}
         title={item.title} tabIndex={tile ? -1 : 0} className="ms-frame"
         src={'/api/sites/' + item.id + (item.html ? '/html' : '/concept') + (tile ? '?tile' : '')} />}
-      {concept && ready && (tile || item.image) && <span className="ms-concept">{t.concept}</span>}
-      {problem && (!tile || !showImage) ? (
+      {!tile && ready && active && (viewingCover || (missing && !dismissed)) && (
+        <div className="ms-image-notice" role="status">
+          {!viewingCover && <span>{t.missingImages}</span>}
+          {canCompare && <button type="button" onClick={() => setCompare(v => !v)}>
+            {viewingCover ? t.backToLive : t.seeCover}
+          </button>}
+          {!viewingCover && <button type="button" aria-label={t.dismissNotice} onClick={() => setDismissed(true)}>×</button>}
+        </div>
+      )}
+      {concept && ready && tile && <span className="ms-concept">{t.concept}</span>}
+      {!hasFrame && !cover ? <div className="ms-status" role="status">{t.noImage}</div>
+        : problem && (!tile || !showImage) ? (
         <div className="ms-status" data-over-cover={showImage || undefined} role="status">
           {t.previewFailed}
           {!tile && <GlassButton size="sm" onClick={() => {
             setProblem(false)
+            setMissing(false)
+            setCompare(false)
+            setDismissed(false)
             setIndex(0)
             retry(n => n + 1)
           }}>{labels(locale).retry}</GlassButton>}

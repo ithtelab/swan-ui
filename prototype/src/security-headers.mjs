@@ -70,6 +70,7 @@ export function contentSecurityPolicy({
   html = '',
   mode = 'compatibility',
   scriptHashes = [],
+  tencentCaptcha = false,
   secure = false,
   reportUri = '',
 } = {}) {
@@ -81,7 +82,8 @@ export function contentSecurityPolicy({
     tokens.clear()
     tokens.add("'unsafe-inline'")
   }
-  const script = ["'self'", ...tokens]
+  const challenge = tencentCaptcha ? ['https://turing.captcha.qcloud.com'] : []
+  const script = ["'self'", ...tokens, ...challenge]
   const directives = [
     ["default-src", ["'self'"]],
     ["base-uri", ["'none'"]],
@@ -95,9 +97,9 @@ export function contentSecurityPolicy({
     ["img-src", ["'self'", 'data:', 'blob:']],
     ["font-src", ["'self'", 'data:']],
     ["media-src", ["'self'", 'data:', 'blob:']],
-    ["connect-src", ["'self'"]],
+    ["connect-src", ["'self'", ...challenge]],
     ["worker-src", ["'self'", 'blob:']],
-    ["frame-src", ["'self'", 'blob:', 'data:']],
+    ["frame-src", ["'self'", 'blob:', 'data:', ...challenge]],
     ["manifest-src", ["'self'"]],
   ]
   if (secure) directives.push(['upgrade-insecure-requests', []])
@@ -139,6 +141,7 @@ export function securityHeaders({
   includeSubDomains = true,
   preload = false,
   extraScriptHashes = [],
+  tencentCaptcha = false,
 } = {}) {
   if (!MODES.has(mode)) throw new RangeError('CSP 模式无效。')
   if (!Number.isSafeInteger(hstsMaxAge) || hstsMaxAge < 0) throw new RangeError('HSTS 时长无效。')
@@ -156,7 +159,7 @@ export function securityHeaders({
     const policy = contentSecurityPolicy({
       html,
       mode,
-      scriptHashes: extraScriptHashes,
+      scriptHashes: extraScriptHashes, tencentCaptcha,
       secure: secure && production,
       reportUri,
     })

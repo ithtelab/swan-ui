@@ -15,6 +15,7 @@ export type Site = {
   backup?: string
   importedAt?: number
   html: boolean
+  concept?: boolean
   slug: string
 }
 export type SiteProject = {
@@ -72,6 +73,7 @@ export function isSite(value: unknown): value is Site {
   const row = value as Partial<Site> | null
   return !!row && typeof row.id === 'string' && validId.test(row.id) &&
     typeof row.title === 'string' && !!row.title.trim() && typeof row.html === 'boolean' &&
+    (row.concept === undefined || typeof row.concept === 'boolean') &&
     typeof row.category === 'string' && typeof row.type === 'string' && typeof row.slug === 'string' &&
     typeof row.image === 'string' && (row.localImage == null || typeof row.localImage === 'string') &&
     (row.backup == null || typeof row.backup === 'string')

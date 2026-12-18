@@ -44,7 +44,7 @@ async function rehearse(db,source,batch,open,key) {
   stage='migration'
   await migrate(db,source.inventory)
   const imported=await importBatch(db,batch)
-  assert(imported.applied && imported.verification.tables===62 && imported.verification.orphans===0)
+  assert(imported.applied && imported.verification.tables===63 && imported.verification.orphans===0)
   const account=source.user.id
   const actor=digest(),expired=digest(),member=digest(),revoked=digest()
   const future=Date.now()+600_000

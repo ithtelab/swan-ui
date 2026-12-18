@@ -63,7 +63,7 @@ function jpegSize(bytes) {
 export async function cleanProfileImage(input,kind,check) {
   if(input===undefined)return
   if(input===null||input==='')return null
-  const avatar=kind==='avatar',label=avatar?'头像':'主页背景',limit=(avatar?256:768)*1024
+  const avatar=kind==='avatar',proof=kind==='proof',label=avatar?'头像':proof?'作品截图':'主页背景',limit=(avatar?256:proof?512:768)*1024
   const valid=ok=>check(ok,label+'文件无效，请重新选择静态 JPG、WebP 或 PNG 图片。')
   const fits=ok=>check(ok,label+'过大，请压缩到 '+limit/1024+' KB 以内。',413)
   const header=typeof input==='string'&&/^data:image\/(png|webp|jpeg);base64,/.exec(input)
@@ -79,7 +79,8 @@ export async function cleanProfileImage(input,kind,check) {
   const [width,height]=size
   // Old clients used a 960 × 600 PNG for the profile cover.
   const legacy=format==='png'&&width<=960&&height<=600
-  check(width>=80&&height>=50&&(avatar?width<=512&&height<=512:legacy||width<=1920&&height<=480),
+  if(proof)check(width>=80&&height>=50&&width<=1600&&height<=1600,'请上传宽至少 80、高至少 50 且长边不超过 1600 像素的作品截图。')
+  else check(width>=80&&height>=50&&(avatar?width<=512&&height<=512:legacy||width<=1920&&height<=480),
     label+'尺寸无效，推荐使用 '+(avatar?'512 × 512':'1920 × 480')+' 像素。')
   const image=await jobs.run(()=>canvasWebp(bytes,width,height,valid))
   fits(image.length<=limit)

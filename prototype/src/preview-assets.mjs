@@ -56,7 +56,7 @@ function normalize(value) {
 }
 export const keyFor = url => createHash('sha256').update(url).digest('hex')
 export function extractMedia(text) {
-  return [...new Set((text.match(address)||[]).map(normalize).filter(Boolean))]
+  return [...new Set((expandImageSheets(text).match(address)||[]).map(normalize).filter(Boolean))]
 }
 function assetBase() {
   const base = process.env.SWAN_ASSET_BASE
@@ -64,6 +64,25 @@ function assetBase() {
   const url=new URL(base)
   if (url.protocol!=='https:' || url.username || url.password || url.search || url.hash) throw Error('SWAN_ASSET_BASE 需要 HTTPS 静态目录')
   return url.href.replace(/\/?$/,'/')
+}
+
+// Resolve only the known, literal image sheet patterns from the archived demos.
+// Never evaluate authored code or use a partial URL as the image cache key.
+export function expandImageSheets(html) {
+  if (!html.includes('2Fhf_')) return html
+  const prefix = html.match(/const (?:P\s*=\s*|U\s*=\s*id\s*=>\s*)'(https:\/\/images\.higgs\.ai\/[^'\s<>]{1,320}2Fhf_)'/)?.[1]
+  if (!prefix) return html
+  const ids = [...new Set(html.match(/\b\d{8}_\d{6}_[a-f0-9-]{36}\b/g) || [])]
+  if (ids.length > 100) return html
+  // Only literal ASCII characters may enter the generated script.
+  if (!/^https:\/\/images\.higgs\.ai\/[a-zA-Z0-9%_=&?.-]+$/.test(prefix)) return html
+  const lookup = suffix => JSON.stringify(Object.fromEntries(ids.map(id=>[id,prefix+id+'.png&w='+suffix])))
+  return html
+    .replace(/\bP\s*\+\s*'(\d{8}_\d{6}_[a-f0-9-]{36}\.png&w=\d+&q=\d+)'/g, (_, tail) => JSON.stringify(prefix+tail))
+    .replace("const url = id => P + id + '.png&w=' + SHEETW + '&q=90';",
+      () => 'const sheetsById = SHEETW === 640 ? '+lookup('640&q=90')+' : '+lookup('1024&q=90')+'; const url = id => sheetsById[id];')
+    .replace("const U=id=>'"+prefix+"'+id+'.png&w=1280&q=85';",
+      () => 'const cardsById='+lookup('1280&q=85')+'; const U=id=>cardsById[id];')
 }
 
 // Only original archive references can be put in this catalog. HTTP requests supply hashes, never URLs.
@@ -81,11 +100,19 @@ export function mediaStore({dir=defaultDir,base=assetBase(),mode=process.env.SWA
   scan()
   function register(value) {
     if (!value) return
+    if (Date.now()-lastScan>30000) scan()
     const url=normalize(value)
-    if (!url) return
+    if (!url) {
+      // Owner-imported rasters from other origins are local-only. No URL
+      // outside the fetch allowlist may reach save(), even after a rescan.
+      if (typeof value !== 'string' || value.length>2400 || !value.startsWith('https://')) return
+      const key=keyFor(value.replaceAll('&amp;','&'))
+      if (files.get(key)!==key+'.webp') return
+      known.set(key,null)
+      return key
+    }
     const key=keyFor(url)
     known.set(key,url)
-    if (Date.now()-lastScan>30000) scan()
     return key
   }
   function link(value) {
@@ -96,7 +123,8 @@ export function mediaStore({dir=defaultDir,base=assetBase(),mode=process.env.SWA
   function localize(html) {
     const fallback = {}
     if (mode==='direct') return {html,fallback}
-    html=html.replace(address,original=>{
+    html=expandImageSheets(html).replace(address,original=>{
+      if (original.endsWith('2Fhf_')) return original
       const key=register(original)
       if (!key) return original
       if (files.has(key)) return base+files.get(key)

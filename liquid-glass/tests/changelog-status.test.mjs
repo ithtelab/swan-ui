@@ -4,41 +4,47 @@ import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { transformWithOxc } from 'vite'
 import { CATALOG, CHANGE_KINDS } from '../src/docs/directory.ts'
-import { LOCALES } from '../src/site/i18n.ts'
+import { RELEASES, changelogGroups } from '../src/docs/content.ts'
+import { LOCALES, GLASS_PROJECT, brand } from '../src/site/i18n.ts'
 import { UI } from '../src/site/ui.ts'
 
 const source = readFileSync(new URL('../src/site/changelog.tsx', import.meta.url), 'utf8')
 const { code } = await transformWithOxc(source, 'changelog.tsx', { jsx: { runtime: 'classic', pragma: 'element' } })
 // Use the route's allowed component slugs and change kinds, with synthetic releases.
 const catalog = CATALOG.filter(page => ['button', 'switch'].includes(page.slug))
-const releases = [{ source: 'site', version: 'test', anchor: 'synthetic', changes: [
+const releases = [{ source: 'glass', version: '1.0.0', date: '2026-01-01', anchor: 'v1.0.0', title: {}, changes: [
   { kind: 'new', page: 'button' }, { kind: 'fixed', page: 'button' }, { kind: 'fixed', page: 'switch' },
 ] }]
 
-function fixture(locale) {
-  let search = {}
+function fixture(locale, entries = releases, search = { source: 'glass' }, hash = '') {
   const scope = {
-    UI, CHANGE_KINDS, RELEASES: releases, CATALOG: catalog, Fragment: 'fragment',
+    UI, CHANGE_KINDS, GLASS_PROJECT, brand, ChevronRightIcon: 'chevron', formatDate: date => date, RELEASES: entries, CATALOG: catalog, Fragment: 'fragment',
     SwanSelect: 'select', GlassButton: 'button', GlassTabs: 'tabs', NumberPop: 'number',
     HugeiconsIcon: 'icon', FileTextIcon: 'file', Toc: 'toc',
     localizedPath: path => path, useHydrated: () => true,
+    useLocation: () => hash,
     useNavigate: () => next => {
+      hash = next.hash
       assert.equal(next.to, '.')
       assert.equal(next.replace, true)
       assert.equal(next.resetScroll, false)
       search = next.search
     },
     useMemo: fn => fn(),
+    useEffect: () => {},
     element: (type, props, ...children) => ({ type, props: props ?? {}, children }),
-    changelogGroups: items => items.length ? [{ source: 'site', id: 'synthetic', releases: items }] : [],
+    changelogGroups,
   }
   const Page = runInNewContext(code.replace(/^import .*$/gm, '').replace(/^export /gm, '') + '\nChangelogPage', scope)
   const render = () => Page({ locale, search })
   const control = type => all(render(), node => node.type === type)[0].node
   return {
     render,
+    project(value) {
+      control('tabs').props.onValueChange(value)
+    },
     kind(value) {
-      const tabs = control('tabs')
+      const tabs = all(render(), node => node.type === 'tabs' && node.props['aria-label'] === UI[locale].changelog.filters)[0].node
       assert(tabs.props.options.some(option => option.value === value))
       tabs.props.onValueChange(value)
     },
@@ -50,7 +56,7 @@ function fixture(locale) {
     clear() {
       const buttons = all(render(), node => node.type === 'button' && text(node) === UI[locale].changelog.clear)
       buttons.at(-1).node.props.onClick()
-      assert.deepEqual(Object.keys(search), [])
+      assert.deepEqual({ ...search }, { source: 'glass' })
     },
   }
 }
@@ -101,4 +107,41 @@ for (const locale of LOCALES) test(`${locale} 筛选、零结果与清空保留�
   check(0)
   page.clear()
   check(3)
+})
+
+for (const locale of LOCALES) test(`${locale} 天鹅日志和上游版本的目录、筛选与导出互相独立`, () => {
+  const page = fixture(locale, RELEASES, {})
+  const site = RELEASES.filter(r => r.source === 'site')
+  assert.equal(site.length, 1)
+  assert.equal(site[0].date, '2026-12-18')
+  assert.equal(site[0].version, undefined)
+  assert.equal(site[0].title.zh, '天鹅 UI 诞生了')
+  assert.equal(site[0].changes.length, 1)
+  function check(view, glass) {
+    const tree = view.render()
+    const controls = type => all(tree, node => node.type === type).map(({node}) => node.props)
+    assert.equal(controls('tabs')[0].value, glass ? 'glass' : 'site')
+    assert.equal(controls('select').length, glass ? 1 : 0)
+    assert.equal(controls('a')[0].href, glass ? '/liquid-glass-changelog.md' : '/changelog.md')
+    const toc = controls('toc')[0].items
+    if (glass) {
+      assert.ok(toc.length > 0 && toc.every(item => item.label.startsWith(GLASS_PROJECT)))
+      assert.ok(!text(tree).includes(site[0].changes[0].text[locale]))
+    } else {
+      assert.equal(toc.length, 1)
+      assert.equal(toc[0].label, '2026-12-18')
+      assert.ok(text(tree).includes(site[0].changes[0].text[locale]))
+    }
+  }
+  check(page, false)
+  page.project('glass')
+  check(page, true)
+  page.kind('new')
+  page.project('site')
+  check(page, false)
+  const legacy = fixture(locale, RELEASES, { c: 'button' })
+  check(legacy, true)
+  legacy.component('')
+  check(legacy, true)
+  check(fixture(locale, RELEASES, {}, 'v3.4.13'), true)
 })

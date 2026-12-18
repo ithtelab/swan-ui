@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass'
 import { FrameSection } from '../chrome'
-import { localizedPath, type Locale } from '../i18n'
+import { localeParam, localizedPath, type Locale } from '../i18n'
 import { ResourceCard } from './tile'
 import { Icon } from './controls'
 import { measure } from '../activity'
 import { copyFor } from './lex'
 import { words } from './words'
-import { arranged, useDiscovery, type Feature } from './discovery'
+import { arranged, type Discovery, type Feature } from './discovery'
 import './feature.css'
 
 export function featureUrl(locale:Locale,id?:string) {
@@ -79,8 +80,8 @@ export function FeatureIntro({locale,feature,active}:{locale:Locale;feature:Feat
     <span className="ed-stack" aria-hidden><i/><i/><i/></span>
   </section>
 }
-export function HomeEdit({locale}:{locale:Locale}){
-  const {data}=useDiscovery()
+export function HomeEdit({locale,data,pending}:{locale:Locale;data?:Discovery;pending:ReactNode}){
+  if(!data)return pending
   const t=copyFor(locale),front=arranged(data).slice(0,3)
   const feature=data?.feature
   if(front.length<3)return null
@@ -91,10 +92,13 @@ export function HomeEdit({locale}:{locale:Locale}){
         <h2 className="font-display" dir="auto">{feature?.title||t.editPick}</h2>
         {feature?.summary&&<p dir="auto">{feature.summary}</p>}
       </div>
-      <GlassButton size="sm" asChild><a className="ed-all" href={featureUrl(locale,feature?.id)}>{feature?t.readFeature:t.seePicks}<Icon name="forward" size={15}/></a></GlassButton>
+      <GlassButton size="sm" asChild><Link className="ed-all" to="/{-$locale}/community"
+        params={{locale:localeParam(locale)}} search={{tab:'picks',feature:feature?.id}}>
+        {feature?t.readFeature:t.seePicks}<Icon name="forward" size={15}/>
+      </Link></GlassButton>
     </div>
     <div className="sw-grid">
-      {front.map(item=><ResourceCard key={item.id} item={item} locale={locale}/>)}
+      {front.map((item,i)=><ResourceCard key={item.id} item={item} locale={locale} editorialIndex={i}/>)}
     </div>
   </FrameSection>
 }

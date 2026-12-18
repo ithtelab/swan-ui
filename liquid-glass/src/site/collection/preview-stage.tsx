@@ -25,6 +25,45 @@ export function PreviewStage({locale, preview, tabs, children, resize = true}: S
   const [full, setFull] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const [fitText, originalText, expand, close] = controls[locale]
+  useClientLayoutEffect(() => {
+    const stage = root.current
+    if (!stage || !preview) return
+    const frame = () => stage.querySelector('iframe')
+    const mode = (event?: Event) => {
+      if (event && !(event.target instanceof HTMLIFrameElement)) return
+      frame()?.contentWindow?.postMessage(full ? 'swan:fullscreen' : 'swan:embedded', '*')
+    }
+    const leave = () => frame()?.contentWindow?.postMessage('swan:leave', '*')
+    function receive(event: MessageEvent) {
+      if (event.origin !== 'null') return
+      const el = frame()
+      if (!el || event.source !== el.contentWindow) return
+      // Demos can be usable while remote assets still delay the load event.
+      if (event.data === 'swan:ready') return mode()
+      if (full) return
+      if (event.data === 'swan:engaged') {
+        // A sandbox boundary doesn't reliably fire pointerleave on the iframe.
+        // The next pointer movement in the host document ends interaction.
+        window.addEventListener('pointermove', leave, { once: true, capture: true })
+        return
+      }
+      if (event.data?.type !== 'swan:wheel') return
+      const delta = event.data.deltaY
+      if (!Number.isFinite(delta) || !delta) return
+      const rect = el.getBoundingClientRect()
+      if (!rect.height || rect.bottom <= 0 || rect.top >= window.innerHeight) return
+      const limit = window.innerHeight
+      window.scrollBy({ top: Math.max(-limit, Math.min(limit, delta)), behavior: 'instant' })
+    }
+    window.addEventListener('message', receive)
+    stage.addEventListener('load', mode, true)
+    mode()
+    return () => {
+      window.removeEventListener('pointermove', leave, true)
+      window.removeEventListener('message', receive)
+      stage.removeEventListener('load', mode, true)
+    }
+  }, [full, preview])
   // Measure before the first client paint. Waiting for a regular effect exposed
   // the CSS fallback height for a frame and pushed the description and related
   // content below the stage after hydration.

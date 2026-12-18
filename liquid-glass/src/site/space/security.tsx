@@ -2,6 +2,7 @@ import { SwanSelect } from '@/site/controls/choice'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from '@/components/liquid-glass'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { localizedPath, type Locale } from '../i18n'
+import { humanCheck, HumanCheckError, verificationFailed } from '../human-check'
 import { copyFor } from './lex'
 import { words } from './words'
 import { api, ApiIssue, useData, notifyPublication } from './model'
@@ -139,7 +140,10 @@ export function Recover({locale,back}:{locale:Locale;back:()=>void}){
     request.current=job
     warn(undefined);wait(action)
     try{
-      const reply=await api<CodeResult>('/api/reset',{action,...payload},undefined,job.signal)
+      const sendingCode=action==='request'||action==='cancelCloseCode'
+      const proof=sendingCode?await humanCheck(locale,job.signal,action==='request'?'reset':'cancel'):undefined
+      if(job.signal.aborted||request.current!==job)return
+      const reply=await api<CodeResult>('/api/reset',{action,...payload,...(proof&&{proof})},undefined,job.signal)
       if(job.signal.aborted||request.current!==job)return
       if(action==='request'){
         if(reply.ok!==true)throw Error()
@@ -152,6 +156,9 @@ export function Recover({locale,back}:{locale:Locale;back:()=>void}){
       }else show({kind:'done'})
     }catch(error){
       if(job.signal.aborted||request.current!==job)return
+      if(error instanceof HumanCheckError || (error instanceof ApiIssue && error.message.includes('真人验证'))){
+        return warn({text:verificationFailed[locale]})
+      }
       warn({text:error instanceof ApiIssue
         ?error.status===429?c.rateLimited:locale==='zh'?error.message:w.failed
         :w.failed})
@@ -305,6 +312,9 @@ export function AccountSafety({locale,desk,refresh}:Area){
   return <>
     <div className="sp-account sn-panel">
       <div className="sp-panel sp-settings" data-closable={desk.user.role!=='owner'||undefined}>
+        <Row title={{zh:'登录账号',en:'Sign-in name',ja:'ログイン名',ko:'로그인 계정',tr:'Giriş adı'}[locale]} info={desk.user.name}>
+          {desk.access?.uid&&<span dir="ltr">UID {desk.access.uid}</span>}
+        </Row>
         <Row title={t.address} info={data.address?data.address+' · '+t.verified:data.policy.email?t.email:t.off}>{controls('email')}</Row>
         <Row title={t.change} info={t.forgot+' '+t.email}>{controls('change')}</Row>
         <Row title={t.privacy} info={data.policy.operator||'Swan UI'}><a className="sp-link" href={localizedPath('/privacy',locale)}>{t.legal}<Icon name="forward" size={14}/></a></Row>

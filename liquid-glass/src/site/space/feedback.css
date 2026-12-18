@@ -1,7 +1,7 @@
 /* The two inboxes share the same split view. Keep the navigation above it
    in document flow and reserve a single bottom gutter on this route. */
 .ops-body:has(.fb-desk),.ws-main:has(.fb-desk){padding-bottom:24px}
-.fb-desk,.fb-compose{
+.fb-desk,.fb-compose,.fb-dialog{
   --fb-bg:var(--surface);
   --fb-tint:var(--kind-improved);
   --fb-muted:var(--muted-foreground);
@@ -183,6 +183,14 @@
 .fb-compose .sp-link{color:var(--fb-tint)}
 .fb-ref{padding:5px 6px 5px 12px;border-radius:10px;background:var(--muted);overflow-wrap:anywhere}
 .fb-ref bdi{flex:1;min-width:0}
+.uc-dialog:has(.fb-dialog){max-width:min(500px,calc(100vw - 24px));scrollbar-width:thin}
+.fb-dialog .fb-form{gap:14px}
+.fb-dialog .fb-safe{font-size:var(--text-ui)}
+.fb-dialog .fb-ref{font-size:var(--text-body-sm)}
+.fb-dialog .fb-ref bdi{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.fb-dialog .fb-receipt [role=status]{display:flex;align-items:center;gap:8px;color:var(--kind-new);font-weight:600;margin-bottom:8px}
+.fb-dialog .fb-receipt footer{align-items:center;justify-content:space-between}
+.fb-dialog .fb-form footer [data-glass-host]{max-width:100%;height:auto;min-height:34px;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:1100px){
   .fb-desk{height:max(485px,calc(100dvh - var(--fb-top,150px) - 24px))}
 }

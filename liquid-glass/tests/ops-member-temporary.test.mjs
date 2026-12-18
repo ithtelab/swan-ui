@@ -17,7 +17,7 @@ const source = code.replace(/^import .*;$/gm, line => {
 }).replace(/^export /gm, '')
 const script = new Script(source+'\n({TemporaryReset,MemberAccount,Security,canReset})')
 const member = {
-  id:'sample', role:'user', self:false, disabled:false, canIssueTemporary:true, demo:false,
+  id:'sample', uid:42, role:'user', self:false, disabled:false, canIssueTemporary:true, demo:false,
   revision:'old', now:1000, sessions:2, membership:{}, recovery:{delivery:true,expiry:2000},
 }
 const fields = {reason:'support',identity:'on',impact:'on',currentPassword:'fixture proof'}
@@ -43,7 +43,7 @@ function fixture(data=member) {
     clearTimeout(){timer=undefined},
   })
   const controls=script.runInNewContext({
-    ...imports,memo:f=>f,_jsx:jsx,_jsxs:jsx,_Fragment:'fragment',useState,useEffect,
+    ...imports,memo:f=>f,_jsx:jsx,_jsxs:jsx,_Fragment:'fragment',useState,useEffect,useCallback:fn=>fn,
     useRef:current=>useState({current})[0], window:win,document:new EventTarget(),
     Date:class extends Date {static now(){return now}},
     FormData:class extends Map {constructor(form){super(Object.entries(form.values))}},
@@ -70,12 +70,32 @@ function fixture(data=member) {
   }
   return {
     ...controls,requests,updates,messages,issues,copies,win,render,
+    overview(){
+      index=0
+      const dialog=controls.MemberAccount({item:data,account:'owner',start:'overview'})
+      const view=dialog.type(dialog.props)
+      for(const run of effects.splice(0))run()
+      const panel=elements(view).find(node=>node.props.copy)
+      return panel?elements(panel.type(panel.props)):[]
+    },
     nodes:()=>elements(render()),resets:()=>resets,busy:()=>busy,
     submit:values=>render().props.onSubmit({preventDefault(){},currentTarget:{values,reset(){resets++}}}),
     advance(ms){now+=ms;if(timer?.at<=now)timer.fn()},
     unmount:()=>slots.forEach(slot=>slot?.cleanup?.()),
   }
 }
+
+test('用户详情用原 ID 获取，展示和复制数字 UID',async()=>{
+  const f=fixture()
+  f.overview()
+  assert.equal(f.requests[0].path,'/api/admin/member?id=sample')
+  f.requests[0].resolve(member)
+  await Promise.resolve()
+  const copy=f.overview().find(node=>node.props['aria-label']==='复制 UID 42')
+  assert.equal(copy.props.children[0],42)
+  await copy.props.onClick()
+  assert.deepEqual(f.copies,['42'])
+})
 
 test('重置原因平铺展示，两个选项均需主动确认，不能由界面代选',()=>{
   const form=fixture().nodes()

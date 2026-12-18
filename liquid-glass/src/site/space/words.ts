@@ -31,6 +31,8 @@ const entries = {
   keepItems: ["删除后，里面的内容仍在「我的收藏」中。","The items will stay in Saved.","저장한 항목은 유지됩니다.","お気に入りの内容は残ります。","Kaydedilen öğeler korunur."],
   unfiled: ["未分组","Unfiled","미분류","未整理","Klasörsüz"],
   manage: ["管理收藏夹","Manage folders","폴더 관리","フォルダ管理","Klasörleri yönet"],
+  moveUp: ["上移","Move up","위로 이동","上へ移動","Yukarı taşı"],
+  moveDown: ["下移","Move down","아래로 이동","下へ移動","Aşağı taşı"],
   today: ["今天","Today","오늘","今日","Bugün"],
   yesterday: ["昨天","Yesterday","어제","昨日","Dün"],
   earlier: ["更早","Earlier","이전","以前","Daha önce"],

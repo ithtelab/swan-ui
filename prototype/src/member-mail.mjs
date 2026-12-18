@@ -10,12 +10,7 @@ const blocked=/^(?:0|10|127|22[4-9]|23\d|24\d|25\d)\.|^169\.254\.|^172\.(?:1[6-9
 const salt=randomBytes(32)
 const mac=s=>createHmac('sha256',salt).update(s).digest()
 const signature=(id,code)=>mac(id+'|'+code)
-const emailCopy={
-  bind:['确认你的邮箱','正在为你的账号绑定邮箱'],
-  reset:['设置新密码','有人申请重设你的账号密码'],
-  close:['确认注销','正在申请永久注销账号'],
-  cancel:['撤销注销','有人申请撤销此账号的注销流程'],
-}
+import { verificationMail } from './mail-template.mjs'
 export function mailService(ctx,{resolve=lookup,transport=createTransport}={}) {
   const {get,config,put,check,text,opsFile,demo,active,run,audit}=ctx
   const temporaryKey=randomBytes(32)
@@ -85,6 +80,7 @@ export function mailService(ctx,{resolve=lookup,transport=createTransport}={}) {
       password=encrypt(decrypt(saved.password,saved),{host,login,port:data.port})
     }
     check(!data.enabled||(host&&login&&from&&password),'启用前请填完整发件信息。更换主机或账号后请重新输入授权码。')
+    pending.clear()
     put('smtp',{enabled:data.enabled,host,port:data.port,login,from,password})
     put('mailStatus',{generation:randomBytes(8).toString('hex')})
     audit(actor,'更新邮件配置','SMTP',demo?'仅模拟':data.enabled?'开启':'关闭')
@@ -110,16 +106,15 @@ export function mailService(ctx,{resolve=lookup,transport=createTransport}={}) {
       dnsTimeout:8000,connectionTimeout:10000,greetingTimeout:10000,socketTimeout:15000,
       disableFileAccess:true,disableUrlAccess:true,
     })
-    const [subject,what]=emailCopy[action]
+    const template=verificationMail(action,code)
     try {
       const result=await smtp.sendMail({from:{name:'天鹅 UI',address:from},to:{name:'',address},
-        subject:'天鹅 UI · '+subject,
-        text:what+'。验证码为 '+code+'，10 分钟内有效，仅限本次使用。请勿转发。\n如非本人操作，请忽略本邮件。'})
+        ...template})
       if(!result.accepted?.length)throw Error('Not delivered')
     } finally { smtp.close() }
   }
   async function issue(action,value,userId='',peer='',assisted=false) {
-    check(available(),'本站暂未启用验证邮件，请联系站长。',503)
+    check(available()||(action==='signup'&&ctx.signupDelivery),'本站暂未启用验证邮件，请联系站长。',503)
     const address=addressOf(value)
     const now=Date.now()
     for(const [k,v] of pending)if(v.until<=now)pending.delete(k)
@@ -139,6 +134,7 @@ export function mailService(ctx,{resolve=lookup,transport=createTransport}={}) {
     const owner=ownerOf(address)
     permit(id,1,60000,owner||userId)
     if(userId)permit('member:'+userId,8,ttl)
+    if(action==='signup'&&owner)return ok
     if(action==='bind')check(!owner||owner===userId,'该邮箱无法绑定。',409)
     if(action==='close')check(owner===userId,'请验证当前绑定邮箱。',409)
     // Unknown reset or cancel pairs receive the same public reply.
@@ -147,6 +143,11 @@ export function mailService(ctx,{resolve=lookup,transport=createTransport}={}) {
     const code=String(randomInt(1000000)).padStart(6,'0')
     const row={signature:signature(id,code),until:now+ttl,left:5,owner:userId||owner,address,ready:demo}
     pending.set(id,row)
+    if(action==='signup'&&ctx.signupDelivery){
+      await ctx.signupDelivery(address,code)
+      row.ready=true
+      return ok
+    }
     if(demo){
       if(assisted){row.simulatedDelivery=code;return ok}
       return {...ok,demoCode:code}
@@ -164,7 +165,7 @@ export function mailService(ctx,{resolve=lookup,transport=createTransport}={}) {
       run("INSERT INTO ops.audit(actorId,actor,action,target,detail,time) VALUES('system','系统','邮件投递失败','SMTP','请检查发件配置或服务商状态',?)",Date.now())
       check(false,'验证邮件投递失败，请稍后重试。',503)
     })
-    if((action==='reset'||action==='cancel')&&!assisted)void send().catch(()=>{})
+    if((action==='reset'||action==='cancel'||action==='signup')&&!assisted)void send().catch(()=>{})
     else await send()
     return ok
   }

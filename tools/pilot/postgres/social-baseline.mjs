@@ -49,12 +49,21 @@ export async function baseline(pg) {
   await seed('ops.profiles','fan',fan,'Fan','','','night',null,11)
   await seed('ops.profile_growth','author','data:image/webp;base64,AQ==','gallery',JSON.stringify([live,hidden,draft]),
     '["Studio"]','[{"label":"Demo","url":"https://example.test/"}]','public',12)
-  await seed('ops.badges','author','approved','private proof','private note','',1,'outside')
+  await seed('ops.badges','author','approved','data:image/webp;base64,AQ==','private note','',1,'outside')
   const edition={title:'Live',credit:'Studio',origin:'original',kind:'component',source:'',license:'MIT'}
   for(const [id,owner,creator,summary] of [[live,'author',author,edition],[hidden,'author',author,edition],
     [draft,'author',author,null],[derived,'legacy',legacy,{...edition,origin:'remix',credit:'Remixer',source:'/community?item='+live}]]){
     await seed('ops.works',id,owner,creator,'draft',2,20,'','{"title":"Private draft"}','private code',null)
     if(summary)await seed('ops.editions',id,15,JSON.stringify(summary),'edition code',Buffer.from([2]))
+  }
+  for (const [id, status, origin, updated] of [[live, 'published', 'original', 22],
+    [hidden, 'published', 'original', 23], ['sw-'+'5'.repeat(20), 'pending', 'original', 24],
+    ['sw-'+'6'.repeat(20), 'pending', 'find', 25]]) {
+    const summary = JSON.stringify({ title: status, origin })
+    if (id === live || id === hidden) {
+      ctx.run('UPDATE ops.works SET status=?,updated=?,summary=? WHERE id=?',status,updated,summary,id)
+      if (pg) await pg.query('UPDATE ops.works SET status=$1,updated=$2,summary=$3 WHERE id=$4',[status,updated,summary,id])
+    } else await seed('ops.works',id,'author',author,status,2,updated,'',summary,'private code',null)
   }
   await seed('ops.hidden',hidden)
   await seed('ops.albums','album','author','Showcase','',JSON.stringify([draft,live,hidden]),12)
@@ -95,6 +104,10 @@ export async function baseline(pg) {
       ops.handle({path:'/api/admin/users',method:'PATCH',actor:{id:'outside'},data:{id,disabled}})
     },
     async retire(){
+      // The synthetic author withdraws all pending work before requesting deletion.
+      const withdraw = "UPDATE ops.works SET status='draft',version=version+1 WHERE owner='author' AND status='pending'"
+      ctx.run(withdraw)
+      if (pg) await pg.query(withdraw)
       const out=await life.handle({id:'author',name:'author'},{action:'close',password,confirm:'author',understood:true},
         ()=>check(actor(sessions.author)?.id==='author','session'), '127.0.0.1')
       assert(out.signedOut && out.pending.dueAt===now+day)

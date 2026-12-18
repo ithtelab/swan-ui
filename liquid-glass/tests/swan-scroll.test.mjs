@@ -151,6 +151,7 @@ async function mountScroll({
       mutationObservers.push(this)
     }
     observe(target, options) {
+      this.disconnected = false
       this.targets.push({ target, options })
       mutationObservations.push({ target, options })
       if (target === body) {
@@ -166,7 +167,7 @@ async function mountScroll({
         assert.fail('unexpected mutation target')
       }
     }
-    disconnect() { this.disconnected = true }
+    disconnect() { this.disconnected = true; this.targets = [] }
   }
 
   const setTimeoutFn = (cb, delay = 0) => {
@@ -548,14 +549,19 @@ test('页面静止时 data-state 与根节点白名单属性触发溢出复查�
 test('溢出复查复用滚动结束与尺寸更新，不在滚动期间测量或在卸载后继续调度', async () => {
   const env = await mountScroll()
   const content = {}
+  assert.equal(env.windowListeners.has('wheel'), false)
+  assert.equal(env.windowListeners.has('touchmove'), false)
+  assert.equal(env.observesMutations(), true)
   env.resetCounts()
   env.mutate(content)
   env.fireScroll(100)
+  assert.equal(env.observesMutations(), false)
   env.mutate(content)
   env.advanceTime(500)
   env.flushFrames()
   assert.equal(env.counts.pageScrollHeight, 0)
   env.advanceTime(420)
+  assert.equal(env.observesMutations(), true)
   env.flushFrames()
   assert.equal(env.counts.pageScrollHeight, 1)
 

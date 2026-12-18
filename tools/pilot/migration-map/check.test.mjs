@@ -91,6 +91,7 @@ test('clients, MCP methods and Go registrations are checked independently', () =
 test('static route changes need attention even though they are outside the HTTP index', () => {
   const mutate = (file, before, after) => name => name === file ? read(name).replace(before, after) : read(name)
   assert.throws(() => checkPages(pages, mutate('liquid-glass/vite.config.ts', "'/sponsors'", "'/extra'")), /Localized pages/)
+  assert.throws(() => checkPages(pages, mutate('liquid-glass/vite.config.ts', "'/following'", "'/new-private-page'")), /Localized pages/)
   assert.throws(() => checkPages(pages, mutate('prototype/server.mjs', "'/legacy.html'", "'/other.html'")), /Fixed pages/)
   assert.throws(() => checkPages(pages, mutate('liquid-glass/src/site/i18n.ts', "['zh',", "['fr',")), /locales/)
   const changed = structuredClone(pages)

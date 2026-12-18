@@ -22,7 +22,6 @@ import { useSnapshot } from './snapshot'
 import { words as communityWords } from '../space/words'
 import { asEntry } from '../space/model'
 import { SearchField } from './search-field'
-import { VisualFinder, useVisualFinder } from './search-image'
 import { adoptLocalSearch, useLocalSearch } from './search-local'
 import { searchLabels } from './search-labels'
 import { useSearchWorks, usePopularity } from './search-source'
@@ -68,8 +67,6 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
   const search = hydrated ? locatedSearch : emptySearch
   const navigate = useNavigate()
   const {query:q, setQuery, state, ready:searchReady} = useLocalSearch({section,search})
-  const visual = useVisualFinder(isLibrary && hydrated)
-  const visualActive = visual.active
   // The filter controls and result counts share the same location snapshot.
   const discovery = useMemo(()=>parseDiscoveryFilters(search),[search.stack,search.effect,search.license])
   const discoveryCount = activeDiscoveryFilters(discovery)
@@ -81,29 +78,29 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
   const number = Number(search.page)
   const requested = Number.isSafeInteger(number) && number>0 ? number : 1
   const migratingQuery = typeof search.q === 'string' && !!search.q.trim()
-  const searching = !!q.trim() || visualActive || migratingQuery
+  const searching = !!q.trim() || migratingQuery
   const requestedPreview = selected==='21st' && Number(search.preview)===1
   const remote = useBrowse(isLibrary && hydrated && !searching && !advancedVisible,{group:selected,category:cat,sort,page:requested,preview:requestedPreview})
   const direct = remote.data
   const wantsLocal = hydrated && (searching || advancedVisible || !isLibrary || remote.failed)
-  const creators = useSearchWorks(wantsLocal && !(isLibrary && visualActive))
+  const creators = useSearchWorks(wantsLocal)
   const posts = useMemo(()=>indexCreators((creators.data ?? []).map(asEntry)),[creators.data])
   const snapshot = useSnapshot(hydrated && (searching || remote.failed || advancedVisible))
   const declared = useDeclaredFacts(hydrated && isLibrary && advancedVisible)
-  const picks = useDiscovery(wantsLocal && sort==='featured' && !visualActive)
+  const picks = useDiscovery(wantsLocal && sort==='featured')
   const popularity = usePopularity(wantsLocal && sort==='popular' && isLibrary)
   const ranking = popularity.data ?? emptyRanking
   const editorial = useMemo(()=>arranged(picks.data).map(row=>row.id),[picks.data])
-  const unavailable = useMemo(() => !isLibrary || visualActive ? [] : unavailableSources({
+  const unavailable = useMemo(() => !isLibrary ? [] : unavailableSources({
     totals: direct?.sources,
     archiveSize: wantsLocal && !snapshot.loading && !snapshot.failed ? snapshot.entries.length : undefined,
     works: creators.data,
     builtins: wantsLocal ? visible : undefined,
-  }), [isLibrary, visualActive, direct?.sources, wantsLocal, snapshot.loading, snapshot.failed, snapshot.entries.length, creators.data, visible])
+  }), [isLibrary, direct?.sources, wantsLocal, snapshot.loading, snapshot.failed, snapshot.entries.length, creators.data, visible])
   const staleSource = unavailable.includes(selected)
   // Do not flash an obsolete preview toggle and filter row while adopting a
   // saved search. On small screens those two controls can shift every card.
-  const checkingSource = isLibrary && searching && !visualActive &&
+  const checkingSource = isLibrary && searching &&
     ((selected === '21st' && snapshot.loading) || (selected === 'creator' && creators.loading))
   const preview = !staleSource && requestedPreview
   const group=staleSource?'all':selected
@@ -133,54 +130,33 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
     if (platformDirty) next.platform=undefined
     void navigate({ to: '.', search: next, state, replace: true, resetScroll: false })
   }, [searchReady, staleSource, isLibrary, search, state.localSearch, navigate])
-  // Picture search only indexes components with locally rendered covers. When
-  // it starts from another source filter, return to the combined catalogue so
-  // the matching covers are not hidden behind an incompatible tab.
-  const visualWasActive = useRef(false)
-  useEffect(() => {
-    if (visualActive && !visualWasActive.current &&
-      ((group !== 'all' && group !== '21st') || category || preview)) {
-      update({ group:undefined, category:undefined, preview:undefined })
-    }
-    visualWasActive.current = visualActive
-  }, [visualActive])
   function clearFilters(resetScroll = true) {
     update({ sort: undefined, platform: undefined, group: undefined, category: undefined, preview: undefined,
       stack: undefined, effect: undefined, license: undefined }, resetScroll)
     setAdvancedOpen(false)
   }
   function reset() {
-    const preserve = searching && filteredView && !visualActive
+    const preserve = searching && filteredView
     if (q && !preserve) setQuery('')
-    if (visualActive) visual.clear()
     clearFilters()
   }
 
   // Keep the search work separate from pagination, the source menus and picks.
   const deferred=useDeferredValue(q.trim())
   // Only a complete, unfiltered inventory can invalidate a bookmarked facet.
-  // Keep this independent of keystrokes, source/category and picture matches.
-  const canValidate = advancedActive && !visualActive && !snapshot.loading && !snapshot.failed &&
+  // Keep this independent of keystrokes, source and category.
+  const canValidate = advancedActive && !snapshot.loading && !snapshot.failed &&
     creators.data !== undefined && !declared.loading && !declared.failed
   const inventory=useMemo(()=>canValidate ? searchCatalog('',visible,posts,snapshot.entries) : undefined,
     [canValidate,visible,posts,snapshot.entries])
   const catalog=useMemo(()=>!deferred && inventory ? inventory : searchCatalog(deferred,visible,posts,snapshot.entries),
     [deferred,inventory,visible,posts,snapshot.entries])
-  const visualScores=visual.scores
-  const {library,scenes,ideas,scores}=useMemo(()=>{
-    if (!visualActive) return catalog
-    if (!visualScores) return {library:[],scenes:[],ideas:[],scores:new Map<string,number>()}
-    const rows=catalog.library.filter(entry=>entry.kind==='snapshot'&&visualScores.has(entry.id))
-    return {
-      library:rows, scenes:[], ideas:[],
-      scores:new Map(rows.map(entry=>[entry.id,visualScores.get(entry.id)!])),
-    }
-  },[catalog,visualActive,visualScores])
+  const {library,scenes,ideas,scores}=catalog
   const discoveryFilter=useMemo(()=>isLibrary&&advancedVisible
     ?discoveryMatcher(discovery,declared.facts):undefined,
     [isLibrary,advancedVisible,discovery,declared.facts])
-  const baseGrid=useMemo(()=>buildGrid(library,group,category,sort,ranking,editorial,!!deferred||visualActive,preview,scores,discoveryFilter),
-    [library,group,category,sort,ranking,editorial,deferred,visualActive,preview,scores,discoveryFilter])
+  const baseGrid=useMemo(()=>buildGrid(library,group,category,sort,ranking,editorial,!!deferred,preview,scores,discoveryFilter),
+    [library,group,category,sort,ranking,editorial,deferred,preview,scores,discoveryFilter])
   const factCounts=useMemo(()=>isLibrary&&advancedVisible
     ?filterDiscovery(baseGrid.scope,discovery,declared.facts).counts:emptyCounts,
     [isLibrary,advancedVisible,baseGrid.scope,discovery,declared.facts])
@@ -198,13 +174,12 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
   const grid=baseGrid
   const options=useMemo(()=>factOptions(factCounts,discovery),[factCounts,discovery])
   const flows=useMemo(()=>{
-    if (visualActive) return []
     const rows = platform==='allScenes' ? [...ideas,...scenes] :
       scenes.filter(e=>e.kind==='scene' && e.scene.platform===platform)
     const positions = new Map(editorial.map((id,i)=>[id,i]))
     return rows.sort((a,b)=> (deferred ? (scores.get(b.id)??0)-(scores.get(a.id)??0) : 0) ||
       (positions.get(a.id)??editorial.length)-(positions.get(b.id)??editorial.length))
-  },[visualActive,platform,ideas,scenes,editorial,deferred,scores])
+  },[platform,ideas,scenes,editorial,deferred,scores])
   const {counts,sources,quiet,previews}=direct??remote.previous??grid
   // Render the complete facet structure from the first frame. Removing options
   // as remote indexes settle changed the sidebar height and produced a late
@@ -216,13 +191,13 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
   const totalPages=Math.max(1,Math.ceil(total/pageSize))
   const page=direct?.page??Math.min(totalPages,staleSource?1:requested)
   const cards=useMemo(()=>direct?.cards??filtered.slice((page-1)*pageSize,page*pageSize),[direct,filtered,page])
-  const needsArchive=!!(isLibrary && (group==='all'||group==='21st'||visualActive))
+  const needsArchive=!!(isLibrary && (group==='all'||group==='21st'))
   const unknownSnapshots=useMemo(()=>needsArchive&&library.some(entry=>entry.kind==='snapshot'&&!declared.facts.has(entry.id)),
     [needsArchive,library,declared.facts])
-  const needsPosts=isLibrary ? (!visualActive && (group==='all'||group==='creator')) : platform==='allScenes'
+  const needsPosts=isLibrary ? ((group==='all'||group==='creator')) : platform==='allScenes'
   const factsLoading=advancedActive&&declared.loading&&unknownSnapshots
-  const pending=(needsArchive&&snapshot.loading)||(needsPosts&&creators.loading)||factsLoading||deferred!==q.trim()||visual.pending
-  const failed=(needsArchive&&snapshot.failed)||(needsPosts&&creators.failed)||visual.failed
+  const pending=(needsArchive&&snapshot.loading)||(needsPosts&&creators.loading)||factsLoading||deferred!==q.trim()
+  const failed=(needsArchive&&snapshot.failed)||(needsPosts&&creators.failed)
   const partialFacts=advancedActive&&declared.failed&&unknownSnapshots
   const pendingFacts=factsLoading&&!advancedOpen
   const loading=!!((isLibrary && (!hydrated||remote.loading||staleSource)) || (pending&&!cards.length))
@@ -276,7 +251,6 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
   const partial=!!((loading&&!remote.previous)||pending||failed||partialFacts)
   const filteredView = isLibrary ? !!category||group!=='all'||preview||advancedActive : platform!=='allScenes'
   const relaxComplete = isLibrary && hydrated && wantsLocal && !!deferred && deferred === q.trim() &&
-    !visualActive && !visual.pending && !visual.failed &&
     !loading && !pending && !failed && !partial && !partialFacts &&
     !snapshot.loading && !snapshot.failed &&
     !creators.loading && !creators.failed && creators.data !== undefined &&
@@ -295,14 +269,14 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
       complete: relaxComplete,
     })
   }, [relaxComplete, cards.length, deferred, library, group, category, preview, discovery, declared.facts])
-  useSearchMeasure(q,total,hydrated && !visualActive && !pending && !failed && !loading && !partialFacts)
+  useSearchMeasure(q,total,hydrated && !pending && !failed && !loading && !partialFacts)
   const sourceCount=(key:Filter)=>(loading&&!remote.previous ||
     (key==='all'||key==='21st')&&(snapshot.loading||snapshot.failed) ||
     (key==='all'||key==='creator')&&(creators.loading||creators.failed)) ? '–' : sources[key]
   const go = (next:number) => {
     if(next!==page)update({page:next === 1 ? undefined : next})
   }
-  const extra = deferred && !visualActive ? (isLibrary ? flows : grid.filtered) : null
+  const extra = deferred ? (isLibrary ? flows : grid.filtered) : null
   const related = useMemo(() => extra?.slice(0,12), [extra])
   function viewAll() {
     // Copy only on a deliberate click. Editing the destination must leave the
@@ -352,7 +326,6 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
     {failed:snapshot.failed, message:t.indexError, retry:snapshot.reload},
     {failed:creators.failed, message:copy.creatorFailed, retry:creators.retry},
     {failed:popularity.failed, message:copy.rankingFailed, retry:popularity.retry},
-    {failed:visual.failed, message:copy.visualFailed, retry:visual.retry},
   ]
   return (
     <main className={column + ' sw-gallery'} data-view={section} data-density={isLibrary?density:undefined}>
@@ -381,18 +354,11 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
         {isLibrary && group === 'glass' && <GlassCredit locale={locale} />}
         <div className="sw-toolbar">
           {isLibrary ? <GlassTabs aria-label={t.filter} size="sm" value={sort}
-            options={(['featured', 'latest', 'popular'] as const).map(value => ({ value, label: value==='featured' ? (visualActive ? copy.visualOrder : searching ? copy.relevance : t[value]) : t[value] }))}
+            options={(['featured', 'latest', 'popular'] as const).map(value => ({ value, label: value==='featured' ? (searching ? copy.relevance : t[value]) : t[value] }))}
             onValueChange={value => update({ sort: value === 'featured' ? undefined : value })} />
             : <GlassTabs aria-label={t.filter} size="sm" value={platform}
               options={(['allScenes', 'web', 'mobile'] as const).map(value => ({ value, label: t[value] }))}
               onValueChange={value => update({ platform: value === 'allScenes' ? undefined : value })} />}
-          {isLibrary && <DiscoveryFilterControls locale={locale} open={advancedOpen} onOpenChange={setAdvancedOpen}
-            visual={<VisualFinder locale={locale} finder={visual}/>}
-            filters={discovery} options={options} activeCount={discoveryCount}
-            loading={declared.loading || (advancedVisible && ((needsArchive && snapshot.loading) || (needsPosts && creators.loading)))}
-            failed={declared.failed} factsFiltered={partialFacts} retry={declared.reload}
-            density={density} onDensity={setDensity} onToggle={toggleFact}
-            onClear={()=>update({stack:undefined,effect:undefined,license:undefined},false)}/>}
           {isLibrary&&!checkingSource&&group==='21st'&&<GlassButton size="sm" tempo="quick" material="tinted"
             className={'sw-ready-only ' + (preview ? 'bg-foreground text-background' : 'bg-surface text-foreground')} aria-pressed={preview}
             onClick={()=>update({preview:preview?undefined:1})}>
@@ -412,9 +378,15 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
           </div>}
           {isLibrary&&sort==='popular'&&<a className="sw-link" href={localizedPath('/community?tab=hot',locale)}>{communityText.hot} ↗</a>}
           <span className={'sw-current' + (searching || partial ? ' sw-search-count' : '')} role="status" aria-atomic="true">
-            {isLibrary ? (visualActive ? copy.visualResults : category ? categories[category][locale] : groupName(group)) : t[platform]} · {partial
+            {isLibrary ? (category ? categories[category][locale] : groupName(group)) : t[platform]} · {partial
               ? (cards.length ? copy.incomplete + ' ' + total : failed||partialFacts ? copy.incomplete : '…') : total}
           </span>
+          {isLibrary && <DiscoveryFilterControls locale={locale} open={advancedOpen} onOpenChange={setAdvancedOpen}
+            filters={discovery} options={options} activeCount={discoveryCount}
+            loading={declared.loading || (advancedVisible && ((needsArchive && snapshot.loading) || (needsPosts && creators.loading)))}
+            failed={declared.failed} factsFiltered={partialFacts} retry={declared.reload}
+            density={density} onDensity={setDensity} onToggle={toggleFact}
+            onClear={()=>update({stack:undefined,effect:undefined,license:undefined},false)}/>}
         </div>
         {!checkingSource && chips.length > 0 && <div className="sw-active-filters" aria-label={filterText.active}>
           <span>{filterText.active}</span>
@@ -426,18 +398,16 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
           </div>
           <GlassButton size="sm" material="tinted" className="sw-clear-filters bg-surface text-foreground" onClick={()=>clearFilters()}>{filterText.clear}</GlassButton>
         </div>}
-        {visualActive && <p className="sw-note sw-visual-note">{copy.visualNote}</p>}
-        {visual.error && <p className="sw-note sw-visual-note" role="alert">{copy[visual.error]}</p>}
         {(snapshot.loading||creators.loading) && <p className="sr-only" role="status" aria-live="polite">
           {snapshot.loading && <span>{copy.loadingIndex}</span>}
           {creators.loading && <span>{copy.loadingWorks}</span>}
         </p>}
         {failures.filter(row=>row.failed).map(row=><p key={row.message} className="sw-note sw-search-status" role="alert">
-          {row.message}<GlassButton size="sm" onClick={row.retry} aria-label={t.retry+' · '+row.message}>{t.retry}</GlassButton>
+          {row.message}<button type="button" className="sw-inline-retry" onClick={row.retry} aria-label={t.retry+' · '+row.message}>{t.retry}</button>
         </p>)}
         {pendingFacts&&<p className="sw-note sw-search-status" role="status">{filterText.loading}</p>}
         {isLibrary && !loading && quiet && !popularity.loading && !popularity.failed && <p className="sw-note">{t.quiet}</p>}
-        {loading ? <div className="sw-grid sw-loading" role="status" aria-label={visualActive?copy.visualPreparing:searching?copy.waiting:t.indexLoading} aria-busy>
+        {loading ? <div className="sw-grid sw-loading" role="status" aria-label={searching?copy.waiting:t.indexLoading} aria-busy>
           {Array.from({length:24},(_,i)=><div key={i} aria-hidden>
             <div className="sw-cover"/>
             <div className="sw-caption sw-loading-copy"><div><i/><i/></div><span/><span/></div>
@@ -445,13 +415,13 @@ export function Gallery({ section, locale }: { section: Section; locale: Locale 
         </div> : cards.length ? <EntryCards entries={cards} locale={locale} from={section} /> :
           failed || partialFacts ? null :
           <div className="sw-none" role="status">
-            <p>{visualActive ? copy.visualEmpty : t.empty}</p>
+            <p>{t.empty}</p>
             <div className="sw-none-actions">
               {relax && relaxText && <GlassButton size="sm" className="sw-relax-action" onClick={() => applyRelax(relax.target)}>
                 {relaxText}
               </GlassButton>}
               <GlassButton size="sm" onClick={reset}>
-                {visualActive ? copy.visualClear : searching && filteredView ? copy.resetFilters : t.reset}
+                {searching && filteredView ? copy.resetFilters : t.reset}
               </GlassButton>
             </div>
             <FeedbackLink locale={locale}/>

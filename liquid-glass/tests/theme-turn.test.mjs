@@ -58,8 +58,10 @@ function fixture(path, mode) {
   }
 }
 
-test('五语首页使用完整光带和开关中心，交接前不改主题，两个方向使用对应调色板', async () => {
+test('五语首页、公共页面、工作台和运营后台都从开关中心播放完整光带，交接时按方向切换主题', async () => {
   for (const path of ['/', '/?lang=zh#editors', 'file:///preview.html#/ja?view=home#editors',
+    '/docs', '/tr/docs/', '/components', '/sites', '/en/inspiration', '/community', '/privacy',
+    '/admin', '/dashboard?lang=en', '/unknown', 'file:///preview.html#/en/components',
     ...LOCALES.flatMap(locale => ['/' + locale, '/' + locale + '/'])]) {
     const h = fixture(path)
     for (const theme of ['dark', 'light']) {
@@ -85,17 +87,20 @@ test('五语首页使用完整光带和开关中心，交接前不改主题，�
   }
 })
 
-test('文档、组件、工作台和运营页保留局部快速切换，导入中已导航时取当前页面', async () => {
-  for (const path of ['/docs', '/tr/docs/', '/components', '/admin', '/dashboard?lang=en', '/unknown', 'file:///preview.html#/en/components']) {
-    const h = fixture('/')
-    h.press()
-    h.location.href = new URL(path, h.location).href
-    await flush()
-    const { span, tune } = h.turns[0]
-    assert.equal(span, 210)
-    assert.deepEqual([tune.gather, tune.hold, tune.strike, tune.snap, tune.release, tune.run, tune.ramp, tune.rippleRun],
-      [64, 0.35, 0.35, 56, 155, 500, 65, 320], path)
-  }
+test('导入中已导航且原按钮卸载时，直接应用主题并允许新页面反向切换', async () => {
+  const h = fixture('/')
+  h.press()
+  h.location.pathname = '/dashboard'
+  h.control.isConnected = false
+  await flush()
+  assert.equal(h.turns.length, 0)
+  assert.equal(h.store.get(THEME_KEY), 'dark')
+  h.control.isConnected = true
+  h.press('light')
+  await flush()
+  assert.equal(h.turns[0].tune.run, 2700)
+  h.turns[0].change()
+  assert.equal(h.store.get(THEME_KEY), 'light')
 })
 
 test('减动、不可见或无视图过渡时同步切换，加载失败及无 WebGL 时也释放下一次切换', async () => {

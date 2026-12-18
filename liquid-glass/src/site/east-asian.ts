@@ -78,7 +78,7 @@ export function interfaceCopy(locale: 'zh' | 'ko' | 'ja') {
     },
     changelog: {
       title: t('更新日志', '변경 기록', '更新履歴'),
-      description: t('天鹅 UI 按日期记录开发进展，Liquid Glass UI 保留上游版本号。', 'Swan UI의 개발 소식은 날짜별로, Liquid Glass UI의 변경 사항은 원본 버전별로 확인하세요.', 'Swan UI の開発記録は日付別に、Liquid Glass UI の更新は元のバージョン別に掲載しています。'),
+      description: t('记录天鹅 UI 的每一次成长。', 'Swan UI의 새 소식을 전합니다.', 'Swan UI の最新情報をお届けします。'),
       latest: t('最新', '최신', '最新'), all: t('全部', '전체', 'すべて'),
       kinds: { new: t('新增', '신규', '追加'), improved: t('改进', '개선', '改善'), fixed: t('修复', '수정', '修正'), removed: t('移除', '삭제', '削除') },
       component: t('组件', '컴포넌트', 'コンポーネント'), anyComponent: t('全部组件', '모든 컴포넌트', '全コンポーネント'),

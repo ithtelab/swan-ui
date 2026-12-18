@@ -101,8 +101,10 @@ test('MotionSites 源码以纯文本提供，网页仅允许在本站隔离的 i
     assert.equal((await fetch(preview, { headers: { ...headers, 'Sec-Fetch-Site': 'cross-site' } })).status, 403)
     assert.equal((await fetch(base + prompt.id + '/html', { headers })).status, 404)
 
-    const response = await fetch(preview, { headers })
+    const response = await fetch(preview, { headers: { ...headers, 'Accept-Encoding': 'gzip' } })
     assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-encoding'), 'gzip')
+    assert.equal(response.headers.get('cache-control'), 'no-store')
     const prepared = await response.text()
     assert.match(prepared,/测试页面/)
     assert.match(prepared,/swan:fit/)

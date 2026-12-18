@@ -14,7 +14,9 @@ import { searchIndex } from './src/gallery-tiles.mjs'
 import { galleryQuery } from './src/gallery-query.mjs'
 import { visualIndex } from './src/visual-index.mjs'
 import { openMotion } from './src/motion-store.mjs'
+import { initialSite } from './src/initial-site.mjs'
 import { mediaStore } from './src/preview-assets.mjs'
+import { hasPromptLayout } from './src/prompt-layouts.mjs'
 import { fitDocument, assetPolicy } from './src/frame-layout.mjs'
 import { createAI } from './src/ai-api.mjs'
 import { upstreamMonitor } from './src/upstream-monitor.mjs'
@@ -30,6 +32,8 @@ import { serviceStatus } from './src/service-status.mjs'
 import { cleanCover, limits, previewPolicy } from './src/studio-content.mjs'
 import { charts, dateRecords, editDesk, readDesk } from './src/desk.mjs'
 import { openPlatform,memberPaths,staffPaths } from './src/platform.mjs'
+import { humanGate } from './src/human-gate.mjs'
+import { ensureMemberNumbers } from './src/member-number.mjs'
 import { accountUser } from './src/account-projection.mjs'
 import { authGuard,clientAddress } from './src/request-guard.mjs'
 import { createHealthCenter } from './src/health-center.mjs'
@@ -130,7 +134,7 @@ const methods = new Map([
   ['/api/popular', 'GET'], ['/api/charts', 'GET'], ['/api/community','GET'],
   ['/api/desk','GET PATCH'], ['/api/studio','GET POST'], ['/api/studio/preview','POST'],
   ['/api/generation','GET POST'],
-  ['/api/me', 'GET'], ['/api/register', 'POST'], ['/api/login', 'POST'],
+  ['/api/me', 'GET'], ['/api/register', 'POST'], ['/api/register-code','POST'], ['/api/human-check','GET'], ['/api/human-check/challenge','GET'], ['/api/login', 'POST'],
   ['/api/logout', 'POST'], ['/api/state', 'PATCH']
 ])
 const initialState = () => ({ saved: [], recent: [], resources: [...core], preferences: {} })
@@ -214,7 +218,7 @@ async function parseJSON(req,limit=16384) {
   return data
 }
 
-function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, demo, autoSources, walkthrough, deployment, libraryFile, motionFile, accessReader, demoBridge) {
+function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, demo, autoSources, walkthrough, deployment, libraryFile, motionFile, accessReader, demoBridge, signupDelivery) {
   const mode=process.env.SWAN_SUBMISSION_MODE??(secure||process.env.NODE_ENV==='production'?'static':'full')
   if(!['static','full'].includes(mode)){
     throw new Error('SWAN_SUBMISSION_MODE 必须是 static 或 full')
@@ -229,20 +233,25 @@ function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, dem
     '  account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE) STRICT;',
     'CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);'
   ].join(' '))
+  ensureMemberNumbers(db)
   const staticOnly=mode==='static'
   const hooks={staticOnly,studioCompiler:demoBridge?.compiler,fixtureDirectory:demoBridge?.directory}
-  const ops = openOperations({ db, file:opsFile, check, hooks })
+  const humanActive=secure&&!signupDelivery&&!process.env.NODE_TEST_CONTEXT
+  const localGate=humanActive&&(process.env.SWAN_CAPTCHA_PROVIDER?.trim().toLowerCase()||'local')==='local'
+  const ops = openOperations({ db, file:opsFile, check, hooks, localGate })
   const traffic = openTraffic(db)
   const studio = openStudio(db,ops,check,hooks)
   const publishing = publication(ops, rawLibrary, rawMotion, studio, demo)
   const rankings = charts(db,publishing)
+  const human=humanGate({active:humanActive,mode:ops.humanMode})
   const proxy=secure&&process.env.SWAN_TRUST_CADDY==='1'
   const guard=authGuard(check)
   // A burst of anonymous analytics must not consume sign-in rate-limit capacity.
   const metricsGuard=authGuard(check)
   const scryptGate=createConcurrencyGate({maxActive:2,maxQueue:8,queueTimeoutMs:1500,taskTimeoutMs:12000})
   let healthCenter=null
-  const platform=openPlatform({db,ops,opsFile,libraryFile,motionFile,studio,publishing,rankings,check,demo,secure,autoSources,guard,deployment,health:()=>healthCenter?.report()},hooks)
+  const platform=openPlatform({db,ops,opsFile,libraryFile,motionFile,studio,publishing,rankings,check,demo,secure,signupDelivery,autoSources,guard,deployment,health:()=>healthCenter?.report()},hooks)
+  const memberCard=db.prepare('SELECT m.uid, p.nickname FROM main.member_numbers m LEFT JOIN ops.profiles p ON p.owner=m.account WHERE m.account=?')
   const browse=galleryQuery({publishing,rankings,discover:platform.discover,check})
   const library = {
     visible: publishing.visible,
@@ -277,6 +286,7 @@ function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, dem
     const {name, login, password} = validateNameAndPassword(body,!signup&&demo===true)
     const clearAttempts=guard.login(peer,login,signup)
     if (signup) ops.admit(body.invitation)
+    const address=signup&&secure?platform.life.verifySignup(body):null
     const prior = signup ? null : lookup.get(login)
     const salt = prior?.salt ?? randomBytes(16)
     const hash = await scryptGate.run(()=>derive(password, salt, 64, {N: 65536, r: 8, p: 2, maxmem: 128 * 1024 * 1024}))
@@ -288,6 +298,7 @@ function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, dem
         const result = addAccount.run(id, login, name, salt, hash, JSON.stringify(initialState()))
         check(result.changes, '这个用户名已注册，请登录或更换用户名', 409)
         ops.admit(body.invitation,true)
+        if(secure)platform.life.bindSignup(id,address)
         platform.life.consent(id)
         db.exec('COMMIT')
       } catch(error) {
@@ -323,7 +334,7 @@ function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, dem
   }
 
   return {
-    publishing, traffic,discover:platform.discover,publicCreator:platform.publicCreator,
+    signupPolicy:platform.life.signupPolicy, publishing, traffic,discover:platform.discover,publicCreator:platform.publicCreator,
     popularIds:()=>rankings.rank().map(row=>row.id),
     profileImage(req,handle,kind){
       const viewer=req.headers.cookie&&sessionOwner.get(sessionHash(req),Date.now())?.account
@@ -347,8 +358,26 @@ function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, dem
       if (req.method==='GET' && (path==='/api/me'||path==='/api/creator') && reads?.accepts(path,params)) {
         return reads.read(path,params,viewer())
       }
+      if (path==='/api/human-check') return human.config()
+      if (path==='/api/human-check/challenge') return human.challenge(peer,params.get('action'))
+      async function verifyHuman(action,input){
+        try{await human.verify(action,input?.proof,peer)}
+        catch(error){res.setHeader('X-Swan-Human-Check','failed');throw error}
+      }
       if (path==='/api/policy') return platform.life.policy()
-      if (path==='/api/reset') return platform.life.reset(await parseJSON(req),peer)
+      if (path==='/api/register-code') {
+        check(ops.config().registration,'本站已暂停注册',403)
+        const input=await parseJSON(req,8192)
+        await verifyHuman('signup-mail',input)
+        ops.admit(input.invitation)
+        return platform.life.signupCode(input,peer)
+      }
+      if (path==='/api/reset') {
+        const input=await parseJSON(req)
+        if(input?.action==='request'||input?.action==='cancelCloseCode')
+          await verifyHuman(input.action==='request'?'reset':'cancel',input)
+        return platform.life.reset(input,peer)
+      }
       if (path==='/api/creator') return platform.publicCreator(params.get('id'),viewer())
       if (path==='/api/discover') return platform.discover()
       if (path==='/api/gallery') return browse(params)
@@ -445,7 +474,7 @@ function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, dem
           setState.run(JSON.stringify(state),actor.id)
           rankings.clear()
         }
-        const access=platform.access(actor.id)
+        const access={...platform.access(actor.id),...memberCard.get(actor.id)}
         if(staticOnly)access.staticOnly=true
         return {user:accountUser(actor,platform.roles,{includeUserRole:true}),
           access,...readDesk(state,publishing,studio.mine(actor.id))}
@@ -473,6 +502,8 @@ function openStore(path, opsFile, rawLibrary, rawMotion, secure, cookieName, dem
       }
       let row
       if (path === '/api/register' || path === '/api/login') {
+        // Signup consumes the single-use email code issued after signup-mail verification.
+        if (path === '/api/login') await verifyHuman(data?.portal==='admin'?'admin':'login',data)
         const sample=demo&&path==='/api/login'&&walkthrough?.(data.preview)
         row = await identify(sample||data, path === '/api/register',peer)
         if (row.passwordChangeRequired) return row
@@ -589,10 +620,15 @@ export function createSwanServer({
   roadmap = join(import.meta.dirname, 'roadmap.json'),
   accessReader,
   developmentReady,
+  signupDelivery,
   demoBridge,
   dist = join(import.meta.dirname, 'dist'),
   site = join(dist, '../../liquid-glass/.output/public')
 } = {}) {
+  if (signupDelivery !== undefined && (typeof signupDelivery !== 'function' || import.meta.main ||
+    (!process.env.NODE_TEST_CONTEXT && !(database===':memory:'&&opsFile===':memory:')))) {
+    throw Error('注册邮件模拟投递仅供隔离测试使用。')
+  }
   const publicUrl=publicOrigin ? new URL(publicOrigin) : null
   if (demoBridge !== undefined && (!demo || libraryFile !== ':memory:' || motionFile !== ':memory:' ||
     autoSources || typeof demoBridge?.attach !== 'function' ||
@@ -619,7 +655,7 @@ export function createSwanServer({
   const rawMotion = openMotion(!publicUrl || published.has('motionsites') ? motionFile : ':memory:')
   const store = openStore(database, opsFile, rawLibrary, rawMotion, !!publicUrl, cookieName,demo,autoSources,walkthrough,
     {origin:publicUrl?.origin||'',web:publicUrl?[...published]:[],ai:publicUrl?[...sourceList(publicSources,'SWAN_AI_PUBLIC_SOURCES')]:[]},
-    libraryFile,motionFile,accessReader,demoBridge)
+    libraryFile,motionFile,accessReader,demoBridge,signupDelivery)
   const { library, motion } = store.publishing
   demoBridge?.attach(({published})=> {
     const {revision,hidden}=store.publishing.settings()
@@ -659,11 +695,11 @@ export function createSwanServer({
   const limits=createLimitSet(Object.fromEntries(Object.entries(RATE_LIMIT_PROFILES).map(([name,profile])=>[
     name,{...profile,capacity:profile.capacity*profileScale,refillPerSecond:profile.refillPerSecond*profileScale},
   ])))
-  const security={mode:process.env.SWAN_CSP_MODE||'compatibility',secure:!!publicUrl,production:!!publicUrl}
+  const security={tencentCaptcha:!!publicUrl&&process.env.SWAN_CAPTCHA_PROVIDER?.trim().toLowerCase()==='tencent',mode:process.env.SWAN_CSP_MODE||'compatibility',secure:!!publicUrl,production:!!publicUrl}
   const media=mediaStore({registeredOnly: !!publicUrl})
   function withLocalMedia(item) {
     const key=media.register(item.image)
-    return {...item,localImage:media.link(item.image),backup:key?'/preview-assets/'+key+'.auto':undefined}
+    return {...item,concept:!item.html&&hasPromptLayout(item.slug),localImage:media.link(item.image),backup:key?'/preview-assets/'+key+'.auto':undefined}
   }
   const transfer=publicTransfer()
   let getFrame,frameVersion
@@ -731,7 +767,7 @@ export function createSwanServer({
       }
       if (path === '/api/publication') {
         check(req.method === 'GET', '不支持此请求方式', 405)
-        return send(res, store.publishing.settings())
+        return send(res, {...store.publishing.settings(),...publicUrl&&{policy:store.signupPolicy()}})
       }
       const measurement=path==='/api/visit'||path==='/api/engagement'||path==='/api/work-event'
       if (path.startsWith('/api/admin/') || measurement) {
@@ -832,8 +868,7 @@ export function createSwanServer({
           if (!site[2]) {
             const item = motion.get(site[1])
             check(item, '案例不存在', 404)
-            const key=media.register(item.image)
-            send(res,{...item,localImage:media.link(item.image),backup:key?'/preview-assets/'+key+'.auto':undefined})
+            send(res,withLocalMedia(item))
             return
           }
           let html = motion.html(site[1])
@@ -855,8 +890,8 @@ export function createSwanServer({
             res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), clipboard-write=()')
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
           } else res.setHeader('Content-Type','text/plain; charset=utf-8')
-          res.end(html)
-          return
+          return await transfer(req,res,html,res.getHeader('Content-Type'),undefined,200,
+            () => check(motion.has(site[1]), '案例不存在', 404))
         }
         if(path==='/api/21st/tiles') {
           const ids=new URL(req.url,siteOrigin).searchParams.get('ids')?.split(',')||[]
@@ -952,6 +987,9 @@ export function createSwanServer({
           if(feature&&feature.id===community.get('feature')){
             content=Buffer.from(featureHead(content.toString('utf8'),feature,siteOrigin,path))
           }else res.setHeader('X-Robots-Tag','noindex')
+        }
+        if (found && path === prefix + '/sites' && detailParams.has('item')) {
+          content = initialSite(content, detailParams, motion)
         }
         if (found && path === prefix + '/sites' && detailParams.has('project') && !detailParams.has('item')) {
           const id = detailParams.get('project')

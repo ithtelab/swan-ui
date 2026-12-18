@@ -100,9 +100,18 @@
   position:relative;
   flex:none;
   width:min(54vw,32svh,320px);
+  aspect-ratio:3 / 2;
   margin-bottom:clamp(15px,2.8svh,30px);
   pointer-events:none;
   user-select:none;
+}
+/* A small, transparent render of material() travels in the first stylesheet.
+   Keep it in place through image loading, hydration and graphics failures. */
+.home-swan .swan-still:not([data-painted]) {
+  background:center / contain no-repeat url('./swan/first-frame.webp?inline');
+}
+[data-theme=dark] .home-swan .swan-still:not([data-painted]) {
+  filter:invert(1) hue-rotate(180deg) saturate(.82);
 }
 .home-swan .swan-flight {
   position:absolute;
@@ -196,7 +205,6 @@
   .home-edit-cover, .home-edit-skel { animation:none; background:color-mix(in srgb,var(--foreground) 6%,var(--background)) }
 }
 
-/* The headline is the largest-content paint. Keep its entrance immediate so a
-   completed blur animation never holds back LCP; the swan, copy and glass
-   control still carry the staged entrance. */
+/* Show the swan with the headline on the first paint. */
+html:not([data-entered]) .home-swan.enter,
 html:not([data-entered]) .home-hero h1 .enter { animation:none }

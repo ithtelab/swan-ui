@@ -4,11 +4,11 @@
 
 本表衔接[迁移任务 #167](https://github.com/ithtelab/swan-ui/issues/167)和[源码公开与审查 #190](https://github.com/ithtelab/swan-ui/issues/190)。**当前所有对外请求仍由 [Node](../../prototype/server.mjs) 处理，业务写入仍由原服务独占。** 下面按现有行为划分任务。目标、切换条件和回退步骤均待演练，没有切换流量或写入方。
 
-在[整站合成演练](site.md)中，Go 直接处理 `GET /api/gallery`、`GET /api/popular` 和 `GET /api/roadmap`。目录和热门列表共用一份 PostgreSQL 公开快照。Node 仍负责上榜资格、票数和排序，并承接其余 116 个路径与方法组合。可在 `--path` 的 `site` 字段核对演练中的实际处理者。`--json` 的 `site.tasks` 列出原站负责、演练禁用和单独离线执行的任务。停止联调站即可退出演练，生产归属保持不变。
+在[整站合成演练](site.md)中，Go 直接处理 `GET /api/gallery`、`GET /api/popular` 和 `GET /api/roadmap`。目录和热门列表共用一份 PostgreSQL 公开快照。Node 仍负责上榜资格、票数和排序，并承接其余 119 个路径与方法组合。可在 `--path` 的 `site` 字段核对演练中的实际处理者。`--json` 的 `site.tasks` 列出原站负责、演练禁用和单独离线执行的任务。停止联调站即可退出演练，生产归属保持不变。
 
 ## 先核对范围
 
-[HTTP 索引](../../packages/contracts/http/index.v1.json) 有 79 个 API 模板，其中 22 个属于后台。另有 `/mcp` 和两类预览素材。共 82 条路径、119 个路径与方法组合、148 个按路径计数的 `body.action`。[分配表](../../tools/pilot/migration-map/inventory.mjs) 逐条列出所属域、方法、action、代表调用点，以及另计的 4 组页面入口和 20 项后台、构建与恢复任务。查询参数、[非 action 分支](../pilot/53.md)和 MCP 方法单独验收。例如 `/api/state` 按请求字段处理，`/api/rights` 还按 `kind` 提交，`/api/admin/quality` 的 batch 还要核对 `op`。
+[HTTP 索引](../../packages/contracts/http/index.v1.json) 有 82 个 API 模板，其中 22 个属于后台。另有 `/mcp` 和两类预览素材。共 85 条路径、122 个路径与方法组合、151 个按路径计数的 `body.action`。[分配表](../../tools/pilot/migration-map/inventory.mjs) 逐条列出所属域、方法、action、代表调用点，以及另计的 4 组页面入口和 20 项后台、构建与恢复任务。查询参数、[非 action 分支](../pilot/53.md)和 MCP 方法单独验收。例如 `/api/state` 按请求字段处理，`/api/rights` 还按 `kind` 提交，`/api/admin/quality` 的 batch 还要核对 `op`。
 
 在仓库根目录用 Node.js 24.16 或更新的 24.x 运行。前四条只用 Node 内置模块，读取公开代码、清单与本文，不启动服务、不打开数据库、不写文件。`--path` 按索引中的完整路径模板查询处理模块、调用点、同域任务和验收要求，`--json` 导出整个清单。最后一条按[契约说明](../../packages/contracts/http/README.md)安装锁定依赖后运行，核对 Node 分发和索引。
 
@@ -41,11 +41,11 @@ node tools/pilot/roadmap/contract.mjs --check
 | `catalog` | Node · R+ | 内置目录、公开版、收藏、library、motion。离线导入和切图会写库或缓存 | Go 逐来源比对可见性、排序、ETag、分页、缩略图与原文，导入须可重放 | 停新导入，恢复原索引、版本与来源开关 | [图库](../../prototype/tests/gallery.test.mjs) |
 | `preview` | Node · R+ | 授权文件、预览素材、编译队列与缓存。缺失素材可能外取并落盘 | Go 授权和交付，Node 编译，隔离源执行。验证超时、限流、范围请求和交付前撤权 | 停接新任务，丢弃迟到产物，清理候选缓存，切回原编译路径 | [编译](../../prototype/tests/compile-studio.test.mjs) |
 | `ai` | Node · R | 公开目录、授权来源、作品许可和组件文件。返回附件或工具结果 | Go 对照 Web、CLI、扩展、MCP 的可见集合、文件字节、分页和拒绝结果 | 整组切回 Node，失效目录与附件缓存 | [MCP](../../prototype/tests/ai-mcp.test.mjs) |
-| `session` | Node · RW | 账号、会话、邀请、角色。注册占用名额，登录发 Cookie，改权撤销会话并审计 | Go 原子处理邀请、会话与角色。验证竞争注册、越权、停用和登出 | 核对名额和权限，撤销不确定会话并重新登录 | [角色](../../prototype/tests/security-role-matrix.test.mjs) |
+| `session` | Node · RW | 账号、会话、邀请、角色。发注册邮件前核验人机证明，正式注册校验邮箱并占用名额，登录发 Cookie，改权撤销会话并审计 | Go 原子处理邀请、会话与角色。验证竞争注册、越权、停用和登出 | 核对名额和权限，撤销不确定会话并重新登录 | [角色](../../prototype/tests/security-role-matrix.test.mjs) |
 | `account` | Node · RW+ | 账号、政策、邮件、恢复码和注销队列。读取政策或账号可触发到期清扫 | Go 统一账号事务、投递和清扫。验证一次性凭证、导出范围、撤销注销和未结事项 | 暂停清扫和投递，对账已发消息与待注销记录，废止旧凭证 | [生命周期](../../prototype/tests/p0-account-lifecycle.test.mjs) |
 | `desk` | Node · RW+ | 账号 state、收藏夹、历史和偏好。更新影响榜单，完整工作台读取间接访问政策 | Go 合并新旧客户端字段。验证账号切换、匿名摘要和收藏同步 | 恢复账号状态版本，重建榜单缓存 | [状态](../../prototype/tests/server.test.mjs) |
 | `boards` | Node · RW | 运营库项目板、分区、条目、分享凭证和审计。导出需筛选字段 | Go 验证所有权、修订冲突、令牌撤销与公开导出 | 核对分区和封面关联，保留已撤销分享状态 | [项目板](../../prototype/tests/project-boards.test.mjs) |
-| `social` | Node · RW | 主页、图片、关注、评论、合集、挑战、认证和收件箱。写入产生通知和限流记录 | Go 验证匿名视图、回避自审、图片权限与通知去重 | 恢复可见状态和已读位置，去重待投通知 | [社区](../../prototype/tests/community-growth.test.mjs) |
+| `social` | Node · RW | 主页、图片、关注、评论、合集、挑战、认证和收件箱。写入产生通知和限流记录 | Go 验证匿名视图、仅站长可自审和直接授予认证、图片权限与通知去重 | 恢复可见状态和已读位置，去重待投通知 | [社区](../../prototype/tests/community-growth.test.mjs) |
 | `studio` | Node · RW+ | 作品、历史、稿件、已审版、封面、举报。公开详情也可触发编译 | Go 区分草稿和发布版，验证保存冲突、审核、撤稿、权益与预览复查 | 恢复最后获批版及草稿版本，清理公开缓存 | [投稿](../../prototype/tests/studio.test.mjs) |
 | `generation` | Node · RW+ | 合成任务、内存事件、用量表、草稿。确认才应用变更 | 保留默认关闭。仅在模拟模式验证 Go 配额、取消、过期和版本冲突 | 关模拟开关，取消任务，核对已确认稿件与配额 | [模拟](../../prototype/tests/generation-http.test.mjs) |
 | `metrics` | Node · RW+ | 访问、转化、作品日汇总和账号统计。读取可触发保留期清理 | Go 验证 DNT、GPC、站点开关、时间窗口、匿名化和单次计数 | 停新采集，按日期和事件核对总数，避免重复计入 | [统计](../../prototype/tests/traffic.test.mjs) |

@@ -4,7 +4,7 @@ import { checkRoutes, routes } from './routes.mjs'
 
 test('清单与路由、方法、权限及动作分发一致', () => {
   const result = checkRoutes()
-  assert.equal(result.api, 79)
+  assert.equal(result.api, 82)
   assert.equal(result.other, 3)
 })
 

@@ -1,5 +1,5 @@
 import { crystal } from './crystal'
-import { material } from './material'
+import { hasInk, material } from './material'
 import { bounds, edge, feathers, hull, water, type SwanRenderer } from './model'
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
@@ -106,6 +106,7 @@ export function attachFlight(host: HTMLDivElement, slider: HTMLElement) {
     canvas?.remove()
     canvas = undefined
     delete host.dataset.ready
+    delete host.dataset.renderer
   }
   function wake() {
     if (frame || !renderer || !visible || document.hidden || reduced.matches) return
@@ -114,7 +115,7 @@ export function attachFlight(host: HTMLDivElement, slider: HTMLElement) {
   }
   function draw(now: number) {
     frame = 0
-    if (!renderer || !visible || document.hidden || reduced.matches) return
+    if (!renderer || !canvas?.width || !visible || document.hidden || reduced.matches) return
     const dt = Math.min(.1, Math.max(0,(now - last) / 1000))
     last = now
     const raw = clamp((Number(slider.getAttribute('aria-valuenow')) || 0) / 100)
@@ -134,11 +135,21 @@ export function attachFlight(host: HTMLDivElement, slider: HTMLElement) {
     const lift = smooth((flight - .12) / .82)
     const rise = Math.sin(1.5*time)*7 - push * 20 + 33*shown + 116*lift
     const open = clamp(.04*light + .90*shown + .25*Math.sin(flight*Math.PI))
-    renderer.draw({time,progress:shown,hover:light,press:push,flight,pulse,rise,open})
+    try {
+      renderer.draw({time,progress:shown,hover:light,press:push,flight,pulse,rise,open})
+      if (!host.dataset.ready) {
+        if (!hasInk(canvas)) throw new Error('Empty swan frame')
+        host.dataset.ready = 'true'
+      }
+    } catch {
+      const retry = host.dataset.renderer === 'webgl'
+      dispose()
+      if (retry) start(true)
+      return
+    }
     if (host.dataset.phase !== phase) host.dataset.phase = phase
     const value = progress.toFixed(2)
     if (host.dataset.progress !== value) host.dataset.progress = value
-    if (!host.dataset.ready) host.dataset.ready = 'true'
     if (launch && flight === 1) return
     if (launch || pulse < 1.35 || Math.abs(progress-shown) > .001 ||
         Math.abs(light-lightGoal) > .003 || Math.abs(push-pushGoal) > .003) wake()
@@ -148,6 +159,7 @@ export function attachFlight(host: HTMLDivElement, slider: HTMLElement) {
     if (!canvas) return
     const width = Math.round(host.clientWidth * bounds.w/1536 * Math.min(2,Math.max(1.5,devicePixelRatio)))
     if (canvas.width !== width) {
+      delete host.dataset.ready
       canvas.width = width
       canvas.height = Math.round(width * bounds.h/bounds.w)
     }
@@ -173,7 +185,7 @@ export function attachFlight(host: HTMLDivElement, slider: HTMLElement) {
         renderer = vector(canvas,image)
         host.dataset.renderer = 'canvas'
       }
-      if (!renderer) return
+      if (!renderer) { dispose(); return }
       host.appendChild(canvas)
       resize()
       wake()

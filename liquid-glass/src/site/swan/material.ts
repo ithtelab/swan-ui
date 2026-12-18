@@ -1,3 +1,16 @@
+// Test a small sample only at handoff. A lost or blocked graphics context can
+// report a successful draw while producing an entirely transparent bitmap.
+export function hasInk(canvas: HTMLCanvasElement) {
+  const sample = document.createElement('canvas')
+  sample.width = 32
+  sample.height = 24
+  const pen = sample.getContext('2d')
+  if (!pen) return false
+  pen.drawImage(canvas, 0, 0, sample.width, sample.height)
+  const pixels = pen.getImageData(0, 0, sample.width, sample.height).data
+  return pixels[3] < 16 && pixels.some((value, i) => i % 4 === 3 && value > 32)
+}
+
 // Canvas2D needs the same transparent ink as the fragment shader. Build its
 // material once per theme, never read the frame back during a drag.
 export function material(image: HTMLImageElement, dark: boolean, sheet = document.createElement('canvas')) {

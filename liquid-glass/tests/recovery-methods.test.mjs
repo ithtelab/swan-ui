@@ -25,7 +25,9 @@ async function component(file, entry) {
 const recoveryWords = (await component('recovery.tsx', 'recoveryWords'))({})
 const mount = await component('security.tsx', '({Recover,EmailCode})')
 
-function fixture({ locale='zh', email=true, pending, clockOnly=false }={}) {
+class HumanCheckError extends Error {}
+const tick = () => new Promise(resolve => setImmediate(resolve))
+function fixture({ locale='zh', email=true, pending, clockOnly=false, humanCheck=async()=>undefined }={}) {
   const slots = [], effects = [], requests = []
   let index = 0, returned = false, now = 1000, timer
   function useState(initial) {
@@ -50,7 +52,7 @@ function fixture({ locale='zh', email=true, pending, clockOnly=false }={}) {
     window:{setInterval:fn=>{timer=fn}, clearInterval:()=>{timer=undefined}},
     sessionStorage:{getItem:()=>JSON.stringify(pending),removeItem:()=>{pending=undefined}},
     useData:()=>({data:{ email }}), fields:values=>values,
-    ApiIssue:Error,
+    ApiIssue:Error, humanCheck, HumanCheckError, verificationFailed:{zh:'真人验证未通过，请重试。'},
     api(url,body,account,signal) {
       assert.equal(url,'/api/reset')
       assert.equal(account,undefined)
@@ -71,7 +73,7 @@ function fixture({ locale='zh', email=true, pending, clockOnly=false }={}) {
   }
   const find = predicate => elements(render()).find(predicate)?.props
   const text = label => find(node=>node.props.children===label)
-  const send = values => render().props.onSubmit(values)
+  const send = values => { render().props.onSubmit(values); return tick() }
   const code = () => find(node=>node.type===EmailCode)
   const advance = ms => { now+=ms; timer?.() }
   if(!clockOnly)render()
@@ -92,18 +94,19 @@ test('邮箱找回只有请求成功才进入验证码和新密码步骤，重�
   const f=fixture()
   assert.deepEqual(f.names(),['address'])
   assert.equal(f.code(),undefined)
-  f.send({address})
-  f.send({address})
+  await f.send({address})
+  await f.send({address})
   assert.deepEqual(f.requests.map(r=>r.body),[{action:'request',address}])
   await f.reply({ok:false})
   assert.deepEqual(f.names(),['address'])
   assert.equal(f.code(),undefined)
-  f.send({address})
+  await f.send({address})
   await f.reply({ok:true,resend:9})
   const code=f.code()
   assert.deepEqual(f.names(),['password'])
   assert.ok(f.text(address))
   code.resend()
+  await tick()
   assert.equal(f.requests.length,2)
   const clock=fixture({clockOnly:true})
   assert.equal(clock.countdown({...code,locale:'zh'}).disabled,true)
@@ -111,6 +114,7 @@ test('邮箱找回只有请求成功才进入验证码和新密码步骤，重�
   assert.equal(clock.countdown({...code,locale:'zh'}).disabled,false)
   f.advance(9000)
   code.resend()
+  await tick()
   assert.deepEqual(f.requests[2].body,{action:'request',address})
   await f.reply()
   f.send({address:'ignored@example.invalid',code:'012345',password})
@@ -123,24 +127,24 @@ test('邮箱找回只有请求成功才进入验证码和新密码步骤，重�
 test('改地址、切换方式、返回和卸载均不接受迟到的邮箱响应',async()=>{
   const c=recoveryWords('zh')
   const f=fixture()
-  f.send({address})
+  await f.send({address})
   f.text(c.offline).onClick()
   assert.equal(f.requests[0].signal.aborted,true)
   await f.reply()
   assert.deepEqual(f.names(),['name','code','password','again'])
   f.text(c.mail).onClick()
-  f.send({address})
+  await f.send({address})
   await f.reply()
   f.text(c.changeAddress).onClick()
   assert.deepEqual(f.names(),['address'])
   assert.equal(f.text(address),undefined)
-  f.send({address})
+  await f.send({address})
   f.text(words('zh').back).onClick()
   assert.ok(f.returned()&&f.requests.at(-1).signal.aborted)
   await f.reply()
   assert.equal(f.code(),undefined)
   const closed=fixture()
-  closed.send({address})
+  await closed.send({address})
   closed.unmount()
   await closed.reply()
   assert.ok(closed.requests[0].signal.aborted)
@@ -173,9 +177,39 @@ test('预约注销仅使用独立撤销凭证或撤销验证码',async()=>{
   assert.deepEqual(f.requests[0].body,{action:'cancelClose',token:pending.cancelToken})
   const g=fixture({pending})
   g.text('用邮箱验证码撤销').onClick()
-  g.send({name:'Sample',address})
+  await g.send({name:'Sample',address})
   assert.deepEqual(g.requests[0].body,{action:'cancelCloseCode',name:'Sample',address})
   await g.reply()
   g.send({code:'123456'})
   assert.deepEqual(g.requests[1].body,{action:'cancelClose',name:'Sample',address,code:'123456'})
+})
+
+test('重置密码和撤销码发信逐次验证，验证失败或途中切换不发信',async()=>{
+  let count=0
+  const proof=()=>({ticket:'challenge-'+count,randstr:'sample'})
+  const humanCheck=async()=>{if(++count===1)throw new HumanCheckError();return proof()}
+  const f=fixture({humanCheck})
+  await f.send({address})
+  assert.ok(f.text('真人验证未通过，请重试。'))
+  assert.equal(f.requests.length,0)
+  await f.send({address})
+  assert.deepEqual(f.requests[0].body,{action:'request',address,proof:proof()})
+  await f.reply()
+  f.advance(61000)
+  f.code().resend()
+  await tick()
+  assert.equal(count,3)
+  assert.deepEqual(f.requests[1].body,{action:'request',address,proof:proof()})
+  const pending={dueAt:900000,cancelToken:'synthetic',name:'Sample'}
+  const g=fixture({pending,humanCheck})
+  g.text('用邮箱验证码撤销').onClick()
+  await g.send({name:'Sample',address})
+  assert.deepEqual(g.requests[0].body,{action:'cancelCloseCode',name:'Sample',address,proof:proof()})
+  const late=Promise.withResolvers()
+  const h=fixture({humanCheck:()=>late.promise})
+  await h.send({address})
+  h.text(recoveryWords('zh').offline).onClick()
+  late.resolve(proof())
+  await new Promise(r=>setImmediate(r))
+  assert.equal(h.requests.length,0)
 })

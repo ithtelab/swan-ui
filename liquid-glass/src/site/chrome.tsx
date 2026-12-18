@@ -199,7 +199,9 @@ export function SiteFooter({ locale, pathname = '/' }: { locale: Locale; pathnam
             {t.sponsors.title}
           </Link>
           <a className={link} href={onlinePath(localizedPath('/community',locale))}>{communityName[locale]}</a>
-          <a className={link} href={onlinePath(localizedPath('/community?tab=picks',locale))}>{copyFor(locale).editPick}</a>
+          {typeof location !== 'undefined' && location.protocol === 'file:'
+            ? <a className={link} href={onlinePath(localizedPath('/community?tab=picks',locale))}>{copyFor(locale).editPick}</a>
+            : <Link className={link} to="/{-$locale}/community" params={p} search={{tab:'picks'}}>{copyFor(locale).editPick}</Link>}
           <a className={link} href={onlinePath(localizedPath('/community?tab=hot',locale))}>{words(locale).hot}</a>
           <a className={link} href={onlinePath('/dashboard')}>{workspaceName[locale]}</a>
           <OperationsLink locale={locale} className={link} />
@@ -232,6 +234,9 @@ export function SiteFooter({ locale, pathname = '/' }: { locale: Locale; pathnam
             <a href={sourceHref(pathname,locale)} target="_blank" rel="noreferrer" className="hover:text-foreground">
               {{zh:'改进本页',en:'Improve this page',ja:'このページを改善',ko:'이 페이지 개선',tr:'Bu sayfayı geliştir'}[locale]} ↗
             </a>
+            <Link to="/{-$locale}/thanks" params={p} className="hover:text-foreground">
+              {{zh:'共创致谢',en:'Contributors',ja:'協力者への感謝',ko:'기여자 감사',tr:'Teşekkürler'}[locale]}
+            </Link>
             <a className="hover:text-foreground" href={localizedPath('/privacy',locale)}>{copyFor(locale).privacy}</a>
             <a className="hover:text-foreground" href={dashboardPath(locale,'feedback')}>{copyFor(locale).feedback}</a>
             <a className="hover:text-foreground" href={dashboardPath(locale,'suggest')}>{copyFor(locale).suggest}</a>

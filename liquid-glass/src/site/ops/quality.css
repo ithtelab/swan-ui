@@ -3,86 +3,97 @@
   --oq-hover: color-mix(in srgb, var(--foreground) 3%, transparent);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: 14px;
   font-size: var(--text-body-sm);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .oq-panel small { font-size: var(--text-caption); font-weight: 400; color: var(--muted-foreground) }
-.oq-panel .oq-primary {
+.oq-panel button:where(.oq-primary,.oq-secondary,.oq-batch-submit,.oq-filter-toggle,.oq-icon-btn),
+.oq-tools > button, .oq-panel summary, .oq-list-summary button, .oq-timeline button, .oq-inline-error button, .oq-empty button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 9px;
   min-height: 36px;
-  padding-inline: 16px;
+  font-size: var(--text-ui);
+  font-weight: 520;
+  color: var(--foreground);
+}
+.oq-panel summary { cursor: pointer; list-style: none }
+.oq-panel summary::-webkit-details-marker { display: none }
+.oq-panel summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: -3px 4px 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.oq-panel details[open] > summary::after { transform: rotate(225deg); margin-top: 3px }
+.oq-panel summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+.oq-panel button:disabled { opacity: .55; cursor: not-allowed }
+.oq-panel button.oq-primary, .oq-panel button.oq-batch-submit {
+  padding-inline: 15px;
   color: var(--background);
   background: var(--foreground);
-  font-weight: 550;
-  font-size: var(--text-ui);
 }
+.oq-panel button.oq-secondary { padding-inline: 12px; border: 1px solid var(--border-strong) }
+.oq-panel .oq-tools { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap }
+.oq-tools [aria-expanded=true]:not(.oq-primary), .oq-more[open] > summary { color: var(--ops-accent) }
+.oq-more[open] { flex-basis: 100% }
+.oq-more .oq-tools { padding-inline: 12px; border-radius: 9px; background: var(--oq-hover) }
+.oq-panel .oq-fold { border-top: 1px solid var(--border); padding-block: 6px }
+.oq-fold > summary { color: var(--muted-foreground) }
+.oq-fold > :not(summary) { margin-block: 8px }
+.oq-tools [aria-expanded=true] > svg, .oq-filter-toggle[aria-expanded=true] > svg { transform: rotate(180deg) }
+.oq-panel :is(.oq-list-summary,.oq-inline-error,.oq-empty,.oq-timeline) button { color: var(--ops-accent) }
 .oq-panel .swan-choice { min-height: 34px; padding: 6px 12px; border-radius: 20px; gap: 8px }
 .oq-panel .swan-choice-text { flex: 1 }
 .oq-panel [data-glass-host]:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px }
-.oq-panel [data-priority=high],
-.oq-panel .oq-stale,
-.oq-recheck { color: var(--kind-fixed) }
-
+.oq-panel .oq-stale { color: var(--kind-fixed); margin-top: 8px }
 .oq-scan-state,
-.oq-scan-time,
-.oq-metrics,
 .oq-loading,
 .oq-list-foot,
 .oq-list-summary,
 .oq-detail-times,
-.oq-item-meta,
-.oq-action-tabs,
 .oq-resolved-actions,
 .oq-inline-error {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 14px;
+  color: var(--muted-foreground);
+  font-size: var(--text-ui);
 }
 .oq-scan-state,
-.oq-loading,
-.oq-list-foot,
 .oq-resolved-actions { justify-content: space-between }
-.oq-scan-time,
-.oq-metrics,
-.oq-loading,
+.oq-loading { min-height: 36px }
 .oq-permission,
-.oq-list-summary,
-.oq-list-foot { font-size: var(--text-ui); color: var(--muted-foreground) }
-.oq-scan-time strong { color: var(--foreground); font-size: var(--text-body-sm); font-weight: 550 }
-.oq-scan-time { gap: 3px 12px }
-.oq-metrics { margin-top: 5px; gap: 4px 18px }
-.oq-metrics b { color: var(--foreground); margin-inline-start: 3px; font-weight: 560 }
-.oq-loading { min-height: 47px }
-.oq-permission,
-.oq-kind-icon,
 .oq-status { display: inline-flex; align-items: center; gap: 5px }
-.oq-stale { margin-top: 10px }
-.oq-coverage { margin-top: 18px; border-top: 1px solid var(--border) }
+.oq-coverage { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border) }
 .oq-coverage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px 18px; padding-block: 16px }
 .oq-coverage-grid > div { display: grid; grid-template-columns: auto 1fr; align-content: start; gap: 4px 12px; font-size: var(--text-ui) }
 .oq-coverage-grid dd:first-of-type { font-weight: 600 }
 .oq-coverage-grid dd:last-of-type { grid-column: 1 / -1; font-size: var(--text-caption); color: var(--muted-foreground) }
-.oq-scan-state [aria-expanded=true] svg { transform: rotate(180deg) }
 .oq-icon-btn { width:34px; height:34px; padding:0 }
 .oq-icon-btn svg { width:16px; height:16px }
-.oq-scan-btn,.oq-batch-submit { color:var(--ops-accent) }
 
 /* A single toolbar spans both the queue and the evidence. */
 .oq-workbench { container: queue / inline-size }
 .oq-list-head {
   display: grid;
-  grid-template-columns: auto minmax(180px, 1fr) minmax(356px, auto) 34px;
+  grid-template-columns: auto minmax(150px, 1fr) minmax(118px, auto) auto 36px;
   align-items: center;
-  gap: 12px;
-  padding: 16px var(--oq-pad);
+  gap: 14px;
+  padding: 14px var(--oq-pad);
 }
-.oq-status-tabs { display: flex; min-width: 0; margin-inline-end: 6px }
+.oq-status-tabs { display: flex; min-width: 0 }
 .oq-status-tabs button { font-weight: 530; font-size: var(--text-ui) }
 .oq-list-head .oq-search { min-width: 0; justify-self: end; max-width: 340px }
-.oq-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 430px }
-.oq-filters .oq-status-filter { display: none }
+.oq-filters:not([hidden]) { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px }
 .oq-split { display: grid; grid-template-columns: minmax(0, 46%) minmax(0, 1fr); border-top: 1px solid var(--border) }
 .oq-list-panel { min-width: 0; border-inline-end: 1px solid var(--border) }
 .oq-list-panel:only-child { grid-column: 1 / -1; border-inline-end: none }
@@ -93,7 +104,7 @@
   font-size: var(--text-caption);
   background: var(--oq-hover);
 }
-.oq-list-summary button { margin-inline-start: auto; padding-inline: 10px; font-size: var(--text-caption) }
+.oq-list-summary button { margin-inline-start: auto; padding-inline: 6px; font-size: var(--text-caption) }
 .oq-row,
 .oq-row-main { display: flex; align-items: center; gap: 12px; min-width: 0 }
 .oq-row { padding-inline: var(--oq-pad); border-top: 1px solid var(--border) }
@@ -105,18 +116,10 @@
   justify-content: space-between;
 }
 .oq-row .oq-row-main:focus-visible { outline-offset: 0 }
-.oq-row-copy,
-.oq-row-state { display: grid; min-width: 0; gap: 5px }
+.oq-row-copy { display: grid; min-width: 0; gap: 5px }
 .oq-row-top { font-size: var(--text-body-sm); font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.oq-row-bottom {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  color: var(--muted-foreground);
-  font-size: var(--text-caption);
-}
-.oq-row-state { justify-items: end; flex: none; white-space: nowrap; font-size: var(--text-ui) }
+.oq-row-bottom { color: var(--muted-foreground); font-size: var(--text-ui) }
+.oq-row-state { display: flex; align-items: center; flex: none; gap: 6px; white-space: nowrap; font-size: var(--text-caption); color: var(--muted-foreground) }
 .oq-status[data-status=assigned] { color: var(--kind-improved) }
 .oq-status[data-status=deferred] { color: var(--muted-foreground) }
 .oq-status[data-status=resolved] { color: var(--kind-new) }
@@ -172,7 +175,7 @@
 .oq-batch-count strong { white-space: nowrap }
 .oq-batch-count .oq-batch-hint { color: var(--kind-fixed) }
 .oq-batch-fields { display: flex; align-items: center; gap: 8px; min-width: 0 }
-.oq-batch-fields > :is(.swan-choice, [data-glass-host]:not(button,.ops-toolbar)) { width: auto; min-width: 126px; max-width: 212px }
+.oq-batch-fields > :is(.swan-choice, [data-glass-host]:not(button)) { width: auto; min-width: 126px; max-width: 212px }
 
 /* The desktop inspector and the mobile sheet render the same evidence. */
 .oq-detail { padding: var(--oq-pad); min-width: 0; font-size: var(--text-ui) }
@@ -185,77 +188,36 @@
   font-size: var(--text-ui);
 }
 .oq-detail code { color: var(--muted-foreground); font: var(--text-caption)/1.5 var(--font-mono) }
-.oq-detail-kind code { margin-inline-start: auto }
-.oq-detail h3 { font-size: 19px; line-height: 1.4; font-weight: 640; letter-spacing: -.024em }
+.oq-detail-kind .oq-status { margin-inline-start: auto }
+.oq-detail h3 { font-size: 19px; line-height: 1.45; font-weight: 640 }
 .oq-detail h4 { font-size: var(--text-body-sm); line-height: 1.5; font-weight: 600 }
-.oq-item-meta,
-.oq-detail-times { gap: 5px 14px; color: var(--muted-foreground); font-size: var(--text-caption) }
-.oq-item-meta .oq-status[data-status=open] { color: var(--foreground) }
-.oq-detail-head p { font-size: var(--text-body-sm); color: var(--foreground) }
-.oq-detail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 18px }
-.oq-evidence,
-.oq-assignment,
-.oq-timeline { padding-top: 16px; border-top: 1px solid var(--border) }
-.oq-evidence { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) }
-.oq-candidate-note,
-.oq-wcag-note,
-.oq-readonly { display: flex; align-items: flex-start; gap: 8px; color: var(--muted-foreground) }
-.oq-candidate-note svg,
-.oq-wcag-note svg,
-.oq-readonly svg { flex: none; margin-top: 3px }
-.oq-signals,
+.oq-detail-times { gap: 5px 14px; font-size: var(--text-caption) }
+.oq-guide { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 8px 16px; font-size: var(--text-body-sm); line-height: 1.65 }
+.oq-guide dt { color: var(--muted-foreground) }
+.oq-detail-body { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 16px }
+.oq-evidence:empty { display:none }
+.oq-action-box, .oq-resolved-actions, .oq-readonly { padding-block: 8px 20px }
+.oq-readonly { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground) }
 .oq-checks,
-.oq-assignment,
-.oq-fact-grid,
-.oq-unknown { display: flex; gap: 12px 24px; flex-wrap: wrap }
-.oq-signals span,
+.oq-assignment { display: flex; gap: 12px 24px; flex-wrap: wrap }
 .oq-breakdown > div,
 .oq-checks > div { display: flex; gap: 8px; align-items: center }
 .oq-checks > div > span { color: var(--muted-foreground); flex: none }
-.oq-checks [data-status=pass] > span,
-.oq-signals svg { color: var(--kind-new) }
+.oq-checks [data-status=pass] > span { color: var(--kind-new) }
 .oq-checks [data-status=fail] > span { color: var(--kind-removed) }
-.oq-assignment > div,
-.oq-fact-grid > div,
-.oq-unknown > div { display: grid; gap: 3px; align-content: start; flex: 1 1 100px }
-.oq-assignment span,
-.oq-unknown dt { color: var(--muted-foreground); font-size: var(--text-caption) }
-.oq-assignment strong,
-.oq-fact-grid strong,
-.oq-unknown dd { font-size: var(--text-body-sm); font-weight: 550 }
-.oq-targets article,
-.oq-target-card,
-.oq-compact-list a { display: flex; align-items: center; gap: 12px }
-.oq-compact-list a,
-.oq-targets article,
-.oq-breakdown > div { padding-block: 10px }
-.oq-targets article + article,
-.oq-breakdown > div + div,
-.oq-compact-list a + a { border-top: 1px solid var(--rail) }
-.oq-compact-list a:first-child,
-.oq-targets article:first-child,
-.oq-breakdown > div:first-child { padding-top: 0 }
-.oq-compact-list a:last-child,
-.oq-targets article:last-child,
-.oq-breakdown > div:last-child { padding-bottom: 0 }
-.oq-compact-list a > span,
+.oq-assignment > div { display: grid; gap: 3px; align-content: start; flex: 1 1 100px }
+.oq-assignment span { color: var(--muted-foreground); font-size: var(--text-caption) }
+.oq-assignment strong { font-size: var(--text-body-sm); font-weight: 550 }
+.oq-targets article { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--border); padding-block: 10px }
 .oq-targets article > div,
-.oq-target-card > div,
 .oq-breakdown code { flex: 1; min-width: 0 }
-.oq-compact-list a:hover,
-.oq-targets .pm-link,
-.oq-target-card .pm-link { color: var(--kind-improved) }
+.oq-targets .pm-link { flex: none; color: var(--ops-accent); min-height: 36px }
 .oq-target-index { min-width: 16px; color: var(--muted-foreground); text-align: center }
-.oq-target-card small,
 .oq-targets small,
-.oq-checks small,
-.oq-compact-list small { display: block; margin-top: 3px }
-.oq-panel .oq-hint { font-size: var(--text-caption) }
-
-.oq-action-tabs { gap: 8px }
+.oq-checks small { display: block; margin-top: 3px }
 .oq-action-form { display: grid; align-items: center; gap: 10px; grid-template-columns: minmax(0, 1fr) auto; margin-top: 16px }
 .oq-action-form label { display: grid; gap: 8px; grid-column: 1 / -1 }
-.oq-action-form textarea { width: 100%; resize: none; scrollbar-width: none }
+.oq-action-form textarea { width: 100%; resize: vertical }
 .oq-action-form .swan-choice { min-height: 36px; border-radius: 10px }
 .oq-counter,
 .oq-action-form p,
@@ -310,11 +272,12 @@
 .oq-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px var(--oq-pad); border-bottom: 1px solid var(--border) }
 .oq-sheet-head h2 { font-size: var(--text-lead); font-weight: 600 }
 .oq-sheet-inner .oq-detail { overflow-y: auto; overscroll-behavior: contain; padding-block-end: max(var(--oq-pad), env(safe-area-inset-bottom)) }
-.oq-detail { scrollbar-width: none }
-.oq-detail::-webkit-scrollbar,
-.oq-action-form textarea::-webkit-scrollbar { display: none }
 
-@media (hover:hover) { .oq-row:hover { background: var(--oq-hover) } }
+@media (hover:hover) {
+  .oq-row:hover, .oq-panel :is(.oq-secondary,.oq-icon-btn):enabled:hover { background: var(--oq-hover) }
+  .oq-panel :is(summary,.oq-filter-toggle,.oq-tools > button:not(.oq-primary,.oq-batch-submit)):hover { color: var(--ops-accent) }
+  .oq-panel :is(.oq-primary,.oq-batch-submit):enabled:hover { opacity: .88 }
+}
 @media (min-width:1021px) {
   .oq-row[data-active=true] { background: var(--muted); box-shadow: inset 2px 0 var(--foreground) }
   .oq-split > .oq-detail {
@@ -331,28 +294,25 @@
   .oq-split > .oq-detail { display: none }
   .oq-list-panel { border-inline-end: none }
 }
-@container queue (width < 1120px) {
-  .oq-list-head { grid-template-columns: auto minmax(175px, 1fr) 34px }
-  .oq-filters { grid-column: 1 / -1; max-width: none }
-  .oq-list-head .oq-icon-btn { grid-row: 1; grid-column: -2 }
-}
-@container queue (width < 880px) {
-  .oq-list-head { grid-template-columns: minmax(0, 1fr) 34px }
+@container queue (width < 820px) {
+  .oq-list-head { grid-template-columns: minmax(0,1fr) auto 36px; gap: 10px }
+  .oq-status-tabs { grid-column: 1 / 3 }
   .oq-list-head .oq-search { max-width: none }
-  .oq-status-tabs { display: none }
-  .oq-filters { grid-template-columns: repeat(4, minmax(0, 1fr)) }
-  .oq-filters .oq-status-filter { display: inline-flex }
+  .oq-list-head .oq-icon-btn { grid-row: 1; grid-column: 3 }
+  .oq-filter-toggle { grid-column: 2 / 4 }
+  .oq-list-head > .swan-choice { grid-column: 1; grid-row: 3 }
+  .oq-list-head .oq-search { grid-column: 1 / -1 }
   .oq-batch { flex-direction: column; align-items: stretch; gap: 10px }
   .oq-batch-count { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px }
   .oq-batch-count .oq-batch-hint { flex-basis: 100% }
   .oq-batch-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto }
-  .oq-batch-fields > :is(.swan-choice, [data-glass-host]:not(button,.ops-toolbar)) { min-width: 0; max-width: none; width: 100% }
-  .oq-batch-fields .ops-toolbar { grid-column:-2; justify-self:end }
+  .oq-batch-fields > :is(.swan-choice, [data-glass-host]:not(button)) { min-width: 0; max-width: none; width: 100% }
+  .oq-batch-fields .oq-tools { grid-column:-2; justify-self:end }
 }
 @container queue (width < 610px) {
-  .oq-filters,
+  .oq-filters:not([hidden]),
   .oq-batch-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .oq-batch-fields:has(input) > :is([data-glass-host], .swan-choice), .oq-batch-fields .ops-toolbar { grid-column: 1 / -1 }
+  .oq-batch-fields:has(input) > :is([data-glass-host], .swan-choice), .oq-batch-fields .oq-tools { grid-column: 1 / -1 }
   .oq-list-head { gap: 10px }
   .oq-row,
   .oq-row-main,
@@ -360,26 +320,24 @@
   .oq-row-bottom { gap: 8px }
   .oq-row-bottom { row-gap: 3px }
   .oq-row-top { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
-  .oq-kind-icon svg { display: none }
+  .oq-filters > :last-child { grid-column: 1 / -1 }
   .oq-list-foot { justify-content:center }
 }
 @media (max-width:680px) {
   .oq-panel { --oq-pad: 14px; gap: 18px }
   .oq-scan-state { gap: 12px }
-  .oq-scan-state .sn-actions { width: 100%; justify-content: space-between }
+  .oq-scan-state .oq-tools { margin-inline-start: auto }
   .oq-batch { top: 63px }
   .oq-sheet-inner { width: 100%; height: auto; max-height: 94dvh; border-radius: 20px 20px 0 0 }
   .oq-action-form { grid-template-columns: minmax(0, 1fr); justify-items: start }
   .oq-action-form label { width: 100% }
-  .oq-action-tabs { gap: 5px }
-  .oq-action-tabs [role=radio] { padding-inline: 10px }
+  .oq-panel .oq-tools { gap: 8px 10px }
 }
 @media (max-width:380px) {
   .oq-panel { --oq-pad: 12px }
   .oq-filters .swan-choice { padding-inline: 10px; gap: 5px }
   .oq-row-state { align-self: flex-start }
-  .oq-action-tabs [role=radio] { padding-inline: 8px }
-  .oq-metrics { gap: 10px }
+  .oq-panel .oq-primary, .oq-panel button.oq-secondary { padding-inline: 8px }
 }
 @media (max-height:520px) {
   .oq-batch { position: static }

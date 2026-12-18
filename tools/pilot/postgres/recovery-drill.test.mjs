@@ -24,12 +24,13 @@ function sample() {
   return { trusted, inventory, manifest, batch, verify }
 }
 
-test('version 1 pins migration 001, four-store inventory semantics and a detached manifest', () => {
+test('version 2 pins migrations 001 and 002, four-store inventory semantics and a detached manifest', () => {
   const { trusted, inventory, batch, verify } = sample()
-  assert.equal(trusted.format, 1)
-  assert.deepEqual(trusted.migration, {
-    version: 1, digest: 'c61f9ee3b175ef7d1918b3409ebf3cac3fa823b0c45ff2e94894d93a28579629',
-  })
+  assert.equal(trusted.format, 2)
+  assert.deepEqual(trusted.migrations, [
+    { version: 1, digest: 'c61f9ee3b175ef7d1918b3409ebf3cac3fa823b0c45ff2e94894d93a28579629' },
+    { version: 2, digest: 'f959c1c61396847b5a0879eb76ebc836da577956029e159b6d6b24ad8bb0fd6d' },
+  ])
   assert.equal(verify(), batch)
   assert.deepEqual(trusted.tables.map(t => [t.name, t.rows]), [['main.first', 2], ['ops.second', 2]])
   inventory.at(-1).name = 'changed'
@@ -38,7 +39,7 @@ test('version 1 pins migration 001, four-store inventory semantics and a detache
 
 test('reject unknown formats, versions, SQL, source schema and altered table evidence', () => {
   for (const change of [
-    m => m.format++, m => m.migration.version++, m => { m.migration.digest = 'changed' },
+    m => m.format++, m => m.migrations[1].version++, m => { m.migrations[0].digest = 'changed' },
     m => { m.schema = 'changed' }, m => m.tables[0].rows++, m => { m.tables[0].sha256 = 'changed' },
     m => m.tables.pop(), m => m.tables.reverse(), m => { m.extra = true },
   ]) {
@@ -80,11 +81,11 @@ test('reject ambiguous JSON encodings, lossy integers and invalid row widths', (
 
 test('require the exact target migration history, including on repeat import', async () => {
   const { trusted } = sample()
-  const current = trusted.migration
+  const [original, current] = trusted.migrations
   const check = rows => checkMigration({ query: async () => ({ rows }) }, trusted)
-  await check([current])
-  for (const rows of [[], [{ ...current, digest: 'other' }], [{ ...current, version: 2 }],
-    [current, { ...current, version: 2 }]]) {
+  await check([original, current])
+  for (const rows of [[], [current], [original], [current, original], [original, { ...current, digest: 'other' }],
+    [original, current, { ...current, version: 3 }]]) {
     await assert.rejects(check(rows), /migration history mismatch/)
   }
 })
