@@ -8,11 +8,11 @@
 
 Curated components, websites and design ideas for designers and developers.<br>Try interactions in your browser, save references and bring reusable code into your project.
 
-**[Website](https://ui.ithte.cn/)**　·　**[Components](https://ui.ithte.cn/en/components)**　·　**[Websites](https://ui.ithte.cn/en/sites)**　·　**[Inspiration](https://ui.ithte.cn/en/inspiration)**　·　**[AI tools](https://ui.ithte.cn/en/docs/ai)**
+**[Website](https://ui.ithte.cn/)**　**[UI](https://ui.ithte.cn/en/components)**　**[Sites](https://ui.ithte.cn/en/sites)**　**[Ideas](https://ui.ithte.cn/en/inspiration)**　**[AI](https://ui.ithte.cn/en/docs/ai)**
 
 <p align="center">
   <a href="liquid-glass/public/en/changelog.md"><img alt="Swan UI · Changelog" height="22" src="docs/images/badges/changelog-en.svg"></a>
-  <a href="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml"><img alt="Build and tests" height="22" src="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml/badge.svg?branch=main"></a>&nbsp;<a href="https://github.com/ithtelab/swan-ui/stargazers"><img alt="GitHub Stars" height="22" src="https://img.shields.io/github/stars/ithtelab/swan-ui?style=flat&amp;logo=github&amp;label=Stars&amp;color=2765dc"></a>
+  <a href="https://github.com/ithtelab/swan-ui/stargazers"><img alt="GitHub Stars" height="22" src="https://img.shields.io/github/stars/ithtelab/swan-ui?style=flat&amp;logo=github&amp;label=Stars&amp;color=2765dc"></a>
 </p>
 
 </div>
@@ -75,6 +75,7 @@ Glass controls and sweep transitions by [Liquid Glass UI](https://github.com/bil
 <p align="center">
   <a href="liquid-glass/package.json"><img alt="React 19" height="20" src="docs/images/badges/react.svg"></a>&nbsp;<a href="liquid-glass/tsconfig.json"><img alt="TypeScript 7" height="20" src="docs/images/badges/ts.svg"></a>
   <a href="prototype/package.json"><img alt="Node.js 24" height="20" src="docs/images/badges/node.svg"></a>
+  <a href="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml"><img alt="Build and tests" height="20" src="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml/badge.svg?branch=main"></a>
 </p>
 
 [Run locally](docs/develop.en.md) · [Architecture](docs/architecture.en.md) · [Design guidelines](docs/design.en.md) · [Contribution guide](CONTRIBUTING.en.md)

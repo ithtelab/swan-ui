@@ -6,13 +6,13 @@
 
 ## 天鹅 UI · 可交互的界面设计资源库
 
-为设计师和开发者精选 UI 组件、网站案例与设计灵感。<br>在线体验交互，收藏设计参考，把可复用的代码带回项目。
+为设计师与开发者精选组件、案例与灵感。<br>在线试交互，收藏设计，把代码带回项目。
 
-**[访问官网](https://ui.ithte.cn/)**　·　**[探索组件](https://ui.ithte.cn/components)**　·　**[网站案例](https://ui.ithte.cn/sites)**　·　**[设计灵感](https://ui.ithte.cn/inspiration)**　·　**[AI 接入](https://ui.ithte.cn/docs/ai)**
+**[官网](https://ui.ithte.cn/)**　**[组件库](https://ui.ithte.cn/components)**　**[网站案例](https://ui.ithte.cn/sites)**　**[灵感](https://ui.ithte.cn/inspiration)**　**[AI 接入](https://ui.ithte.cn/docs/ai)**
 
 <p align="center">
   <a href="liquid-glass/public/changelog.md"><img alt="天鹅 UI · 更新日志" height="22" src="docs/images/badges/changelog-zh.svg"></a>
-  <a href="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml"><img alt="构建与测试" height="22" src="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml/badge.svg?branch=main"></a>&nbsp;<a href="https://github.com/ithtelab/swan-ui/stargazers"><img alt="GitHub Stars" height="22" src="https://img.shields.io/github/stars/ithtelab/swan-ui?style=flat&amp;logo=github&amp;label=Stars&amp;color=2765dc"></a>
+  <a href="https://github.com/ithtelab/swan-ui/stargazers"><img alt="GitHub Stars" height="22" src="https://img.shields.io/github/stars/ithtelab/swan-ui?style=flat&amp;logo=github&amp;label=Stars&amp;color=2765dc"></a>
 </p>
 
 </div>
@@ -75,6 +75,7 @@
 <p align="center">
   <a href="liquid-glass/package.json"><img alt="React 19" height="20" src="docs/images/badges/react.svg"></a>&nbsp;<a href="liquid-glass/tsconfig.json"><img alt="TypeScript 7" height="20" src="docs/images/badges/ts.svg"></a>
   <a href="prototype/package.json"><img alt="Node.js 24" height="20" src="docs/images/badges/node.svg"></a>
+  <a href="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml"><img alt="构建与测试" height="20" src="https://github.com/ithtelab/swan-ui/actions/workflows/contributions.yml/badge.svg?branch=main"></a>
 </p>
 
 [本地运行](docs/develop.md) · [架构概览](docs/architecture.md) · [设计规范](docs/design.md) · [贡献指南](CONTRIBUTING.md)
