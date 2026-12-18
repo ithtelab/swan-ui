@@ -10,8 +10,8 @@ import { siteCovers } from './site-cover'
 type Props = { item: Site; locale: Locale; fit?: boolean; tile?: boolean }
 
 export function SitePreview(props: Props) {
-  const { id, image, localImage, backup, html } = props.item
-  return <Preview key={[id, image, localImage, backup, html].join('|')} {...props} />
+  const { id, image, localImage, backup, html, concept } = props.item
+  return <Preview key={!props.tile && (html || concept) ? id : [id, image, localImage, backup, html, concept].join('|')} {...props} />
 }
 
 function Preview({ item, locale, fit = true, tile = false }: Props) {
@@ -26,10 +26,9 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
   const [index, setIndex] = useState(0)
   const [revision, retry] = useState(0)
   const cover = siteCovers(item)[index]
-  const concept = !item.html && !cover
-  // When every supplied cover fails, fall back to the same isolated renderer
-  // used for an entry without a cover. A reconstruction is always labelled.
-  const active = visible && !problem && (item.html ? !tile || !cover || hover : concept)
+  const concept = !item.html && item.concept === true
+  const hasFrame = item.html || concept
+  const active = visible && !problem && hasFrame && (!tile || !cover || (item.html && hover))
   useViewport(frame, fit, 'site', active && !tile)
   useEffect(() => {
     if (!host.current || !tile) return
@@ -80,7 +79,7 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
       window.removeEventListener('message', receive)
     }
   }, [active, revision])
-  const showImage = !!cover && (tile || !item.html || problem)
+  const showImage = !!cover && (tile || !hasFrame || problem)
   const hasVideo = showImage && !!cover.video && visible
   const wantPlay = !tile || (hover && !(item.html && ready))
   const wantPlayRef = useRef(wantPlay)
@@ -199,8 +198,9 @@ function Preview({ item, locale, fit = true, tile = false }: Props) {
       {active && <iframe sandbox="allow-scripts" referrerPolicy="no-referrer" ref={frame} key={revision}
         title={item.title} tabIndex={tile ? -1 : 0} className="ms-frame"
         src={'/api/sites/' + item.id + (item.html ? '/html' : '/concept') + (tile ? '?tile' : '')} />}
-      {concept && ready && (tile || item.image) && <span className="ms-concept">{t.concept}</span>}
-      {problem && (!tile || !showImage) ? (
+      {concept && ready && tile && <span className="ms-concept">{t.concept}</span>}
+      {!hasFrame && !cover ? <div className="ms-status" role="status">{t.noImage}</div>
+        : problem && (!tile || !showImage) ? (
         <div className="ms-status" data-over-cover={showImage || undefined} role="status">
           {t.previewFailed}
           {!tile && <GlassButton size="sm" onClick={() => {

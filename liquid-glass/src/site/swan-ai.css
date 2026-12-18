@@ -9,7 +9,7 @@
   margin:auto;
   padding:clamp(30px,4.2vw,56px) clamp(16px,4vw,52px) 60px;
 }
-.sai-header, .sai-title, .sai-state, .sai-header nav, .sai-header a,
+.sai-header, .sai-title, .sai-header nav, .sai-header a,
 .sai-section-heading, .sai-config-footer, .sai-back, .sai-error {
   display:flex;
   align-items:center;
@@ -28,7 +28,9 @@
 .sai-title { flex-wrap:wrap; gap:8px 18px }
 .sai-title h1 { font-size:clamp(28px,3.4vw,32px); line-height:1.18; letter-spacing:-.025em }
 .sai-header p { margin-top:10px; font-size:14px; line-height:1.6; color:var(--muted-foreground); text-wrap:pretty }
-.sai-state { gap:6px; font-size:12px; color:var(--muted-foreground) }
+.sai-retry { background:none;border:0;font:inherit;font-size:13px;font-weight:550;color:var(--kind-improved);cursor:pointer;min-height:32px;padding:0 4px;text-underline-offset:3px }
+.sai-retry:hover { text-decoration:underline }
+.sai-retry:focus-visible { outline:2px solid currentColor;outline-offset:2px }
 .sai-header nav { flex-wrap:wrap; gap:0 20px }
 .sai-header a, .sai-try a {
   display:inline-flex;

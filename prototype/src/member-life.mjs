@@ -121,10 +121,26 @@ export function memberLife(ctx,{now=Date.now,graceMs=graceDefault}={}) {
     if(!exists('case_events'))return []
     return rows('SELECT state,actor,note,time FROM ops.case_events WHERE caseId=? ORDER BY id',record.id)
   }
+  const signupPolicy=()=>({signupEmail:!!ctx.secure,email:mail.available()||!!ctx.signupDelivery})
+  function signupCode(input,peer){
+    check(ctx.secure,'此环境不接收邮件注册请求。',403)
+    return mail.issue('signup',input.address,'',peer)
+  }
+  function verifySignup(input){
+    check(signupPolicy().email,'验证邮件尚未启用，注册暂时关闭。',503)
+    const address=mail.addressOf(input.address)
+    mail.verify('signup',address,input.code)
+    return address
+  }
+  function bindSignup(id,address){
+    check(signupPolicy().email,'验证邮件尚未启用，注册暂时关闭。',503)
+    check(!mail.ownerOf(address),'该邮箱无法注册。',409)
+    run('INSERT INTO ops.emails(owner,address,verified) VALUES(?,?,?)',id,address,Date.now())
+  }
   const policy=()=>{
     sweep()
     return {...config('policy',{operator:'',contact:'',requireVerified:false}),version:termsVersion,
-      email:mail.available(),demo}
+      ...signupPolicy(),demo}
   }
   const account=id=>get('SELECT * FROM main.accounts WHERE id=?',id)
   async function prove(actor,password,member){
@@ -520,7 +536,7 @@ export function memberLife(ctx,{now=Date.now,graceMs=graceDefault}={}) {
         if(input.action==='test'){
           const email=mail.emailOf(actor.id)
           check(email,'请先绑定站长邮箱，或从工作台发送绑定验证码以验证投递。')
-          return mail.issue('bind',email.address,actor.id,'test')
+          return mail.issue('test',email.address,actor.id,'test')
         }
         check(input.action==='smtp','未知设置。')
         check(input.enabled||!policy().requireVerified,'请先关闭投稿邮箱验证要求。')
@@ -530,7 +546,7 @@ export function memberLife(ctx,{now=Date.now,graceMs=graceDefault}={}) {
     return {mail:mail.settings(),policy:policy()}
   }
   scheduleSweep()
-  return {info,consent,handle,reset,policy,configure,recovery,temporary,invalidate,sendReset,stop,confirmOwner:prove,allowed(owner){
+  return {info,consent,handle,reset,policy,signupPolicy,signupCode,verifySignup,bindSignup,configure,recovery,temporary,invalidate,sendReset,stop,confirmOwner:prove,allowed(owner){
     check(!policy().requireVerified||mail.emailOf(owner),'投稿前请先到账号设置验证邮箱。',403)
   }}
 }

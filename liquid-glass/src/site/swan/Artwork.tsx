@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import art from './crystal-1152.webp'
-import { material } from './material'
+import { hasInk, material } from './material'
 import './artwork.css'
 
 // A sweep takes a picture of the DOM by drawing each canvas and image directly.
@@ -17,8 +17,17 @@ export function SwanArtwork({ hero = false }: { hero?: boolean }) {
     const refresh = () => {
       const dark = document.documentElement.dataset.theme === 'dark'
       if (!source.naturalWidth || drawn === dark || host.dataset.ready === 'true') return
-      material(source, dark, surface)
-      drawn = dark
+      try {
+        material(source, dark, surface)
+        if (hero && !hasInk(surface)) throw new Error('Empty swan canvas')
+        surface.dataset.painted = 'true'
+        drawn = dark
+      } catch {
+        // Clear the opaque source if pixel access was denied mid-render.
+        surface.width = 768
+        delete surface.dataset.painted
+        drawn = undefined
+      }
     }
     const observer = new MutationObserver(refresh)
     observer.observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] })

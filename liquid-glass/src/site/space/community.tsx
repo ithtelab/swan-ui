@@ -71,6 +71,13 @@ type CommunityDesk=GrowthNetwork&{
 }
 
 type CommunitySection='latest'|'picks'|'hot'|'collections'|'challenges'
+// Crossing between the feed and curation starts a clean history entry. Keep
+// the current locale and document, but drop detail links and local search.
+function openSection(navigate:ReturnType<typeof useNavigate>,next:CommunitySection){
+  const search:Record<string,unknown>=next==='latest'?{}:{tab:next}
+  void navigate({to:'.',search,hash:'',state:{},resetScroll:false})
+}
+
 function CommunityTabs({locale,section,pick}:{locale:Locale;section:CommunitySection;pick:(next:CommunitySection)=>void}){
   const nav=useRef<HTMLElement>(null)
   const t=words(locale)
@@ -86,7 +93,7 @@ function CommunityTabs({locale,section,pick}:{locale:Locale;section:CommunitySec
     if(rect.right>bounds.right)root.scrollLeft+=rect.right-bounds.right+16
     if(rect.left<bounds.left)root.scrollLeft+=rect.left-bounds.left-16
   },[section,locale])
-  // Some destinations open a new route. Let arrows move focus without navigating.
+  // Let arrows move focus without navigating.
   return <nav ref={nav} className="uc-main-switch sn-toolbar-rail" aria-label={communityName[locale]}>
     <GlassButtonGroup size="sm" tempo="quick" className="bg-surface text-foreground" aria-label={communityName[locale]}>
       {entries.map(([key,icon,text])=><GlassButtonGroupItem key={key} aria-current={section===key?'page':undefined}
@@ -115,6 +122,10 @@ function useCreatorEpoch(viewer:string,active:boolean){
 
 function CurationHub({locale,search}:{locale:Locale;search:Record<string,unknown>}){
   const t=words(locale)
+  const navigate=useNavigate()
+  // Detail links reuse their list's history state. A new tab entry resets the
+  // panel (including a reselected tab's detail) without discarding hub data.
+  const panelKey=useLocation({select:l=>l.state.__TSR_key})
   const account=useAccount()
   const userId=account.profile?.user.id||''
   const challenge=plain(search.challenge)
@@ -130,18 +141,17 @@ function CurationHub({locale,search}:{locale:Locale;search:Record<string,unknown
     if(userId)deskRequest.retry()
   }
   const create=()=>location.assign(dashboardPath(locale,'new'))
-  const tab=(next:CommunitySection)=>location.assign(localizedPath('/community'+(next==='latest'?'':'?tab='+next),locale))
   return <>
     <div className="uc-head">
       <div><h1>{communityName[locale]}</h1></div>
       <GlassButton material="tinted" className="uc-primary" size="sm" onClick={create} icon={<Icon name="new"/>}>{t.newWork}</GlassButton>
     </div>
-    <CommunityTabs locale={locale} section={collections?'collections':'challenges'} pick={tab}/>
+    <CommunityTabs locale={locale} section={collections?'collections':'challenges'} pick={next=>openSection(navigate,next)}/>
     {hub.failed?<Empty title={t.failed} text={t.retry} action={hub.retry}/>:
-      collections?<PublicCollections locale={locale} hub={hub.data} ownCollections={network.data?.collections}
+      collections?<PublicCollections key={panelKey} locale={locale} hub={hub.data} ownCollections={network.data?.collections}
           onEdit={()=>location.assign(dashboardPath(locale,'albums'))}/>:
       !hub.data?<div className="uc-pending" aria-busy>{t.loading}</div>:
-        <ChallengesBoard locale={locale} hub={hub.data} desk={desk} data={network.data||null} reload={reload}/>}
+        <ChallengesBoard key={panelKey} locale={locale} hub={hub.data} desk={desk} data={network.data||null} reload={reload}/>}
   </>
 }
 
@@ -222,7 +232,7 @@ function Discover({locale,search}:{locale:Locale;search:Record<string,unknown>})
       if(next==='latest')update({tab:undefined,range:undefined,feature:undefined})
       else if(next==='picks')update({tab:next,feature:undefined,origin:undefined,range:undefined,q:undefined})
       else if(next==='hot')update({tab:next,q:undefined,origin:undefined,feature:undefined})
-      else location.assign(localizedPath('/community?tab='+next,locale))
+      else openSection(navigate,next)
     }}/>}
     {picks&&requested&&curatedList.data&&!focused&&<p className="ed-expired" role="status">{c.featureEnded}</p>}
     {picks&&current&&<FeatureIntro locale={locale} feature={current} active={focused}/>}

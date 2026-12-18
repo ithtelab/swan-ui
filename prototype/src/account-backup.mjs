@@ -1,3 +1,4 @@
+import { memberSchema } from './member-number.mjs'
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, linkSync, lstatSync, openSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -48,6 +49,7 @@ export function checkAccountCopy(db, restoring) {
   const template = new DatabaseSync(':memory:')
   try {
     template.exec(schema)
+    if (definitions(db, 'main') !== definitions(template, 'main')) template.exec(memberSchema)
     checkDatabase(db, 'main', definitions(template, 'main'), restoring ? 0 : backupId)
     if (db.prepare('SELECT 1 FROM sessions LIMIT 1').get()) throw new BackupError('副本仍含登录会话。')
   } finally { template.close() }
@@ -76,9 +78,26 @@ export function copyAccounts([command, input, output, ...extra]) {
       expected = definitions(db, 'main')
       db.prepare('ATTACH DATABASE ? AS src').run(source.href)
       db.exec('BEGIN')
+      // Older pairs contain only accounts and sessions. Match exactly one of the
+      // two supported schemas; never execute SQL taken from the source.
+      const numbered=definitions(db,'src')!==expected
+      if(numbered) {
+        db.exec(memberSchema)
+        expected=definitions(db,'main')
+      }
       checkDatabase(db, 'src', expected, restoring ? backupId : 0)
-      db.exec(`INSERT INTO main.accounts SELECT id, login, name, salt, password_hash, state FROM src.accounts;
-        COMMIT; DETACH DATABASE src;`)
+      if(numbered)db.exec('DROP TRIGGER main.number_new_member')
+      db.exec('INSERT INTO main.accounts SELECT id, login, name, salt, password_hash, state FROM src.accounts ORDER BY rowid')
+      if(numbered){
+        db.exec(`INSERT INTO main.member_numbers(uid,account) SELECT uid,account FROM src.member_numbers;
+          DELETE FROM main.sqlite_sequence WHERE name='member_numbers';
+          INSERT INTO main.sqlite_sequence(name,seq) SELECT name,seq FROM src.sqlite_sequence WHERE name='member_numbers';`)
+        db.exec(memberSchema)
+        if(db.prepare('PRAGMA main.foreign_key_check').get() ||
+          db.prepare('SELECT 1 FROM main.accounts a LEFT JOIN main.member_numbers m ON a.id=m.account WHERE m.uid IS NULL').get())
+          throw new BackupError('账号编号与账户不匹配。')
+      }
+      db.exec('COMMIT; DETACH DATABASE src;')
       db.prepare('VACUUM main INTO ?').run(staged)
     } finally {
       db.close()

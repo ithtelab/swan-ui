@@ -74,7 +74,7 @@ export const UI = {
     },
     changelog: {
       title: 'Changelog',
-      description: 'Swan UI development updates by date, followed by the Liquid Glass UI release history.',
+      description: 'Follow the latest updates to Swan UI.',
       latest: 'Latest',
       all: 'All',
       kinds: { new: 'New', improved: 'Improved', fixed: 'Fixed', removed: 'Removed' },
@@ -155,7 +155,7 @@ export const UI = {
     },
     changelog: {
       title: 'Değişiklik günlüğü',
-      description: 'Tarihe göre Swan UI geliştirme notları ve Liquid Glass UI sürüm geçmişi.',
+      description: 'Swan UI’daki son gelişmeleri takip edin.',
       latest: 'Son güncelleme',
       all: 'Tümü',
       kinds: { new: 'Yeni', improved: 'İyileştirildi', fixed: 'Düzeltildi', removed: 'Kaldırıldı' },

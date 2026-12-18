@@ -16,6 +16,49 @@ import { canonical } from '../src/curation.mjs'
 import { termsVersion } from '../src/community-store.mjs'
 const testItem={title:'星海面板',credit:'Studio Blue',description:'颜色和层次',code:'<strong>Layer</strong>',category:'cards',origin:'original',format:'html',license:'MIT',rights:true}
 const cover=()=>createCanvas(160,100).toDataURL('image/png')
+test('认证作品截图只向授权审核员按需返回，拒绝错误格式和混合证明',async t=>{
+  const {creator,admin,guest}=await fixture(t)
+  await creator('/api/network',{action:'profile',nickname:'作品证明',theme:'iris'})
+  const data={action:'apply',note:'本人作品',proofImage:cover()}
+  await creator('/api/network',{...data,proofImage:'data:text/html;base64,AAAA'},400)
+  await creator('/api/network',{...data,proof:'https://example.org/'},400)
+  const net=await creator('/api/network',data)
+  assert.equal(net.badge.proof,'image')
+  const [record]=(await admin('/api/admin/badges')).items
+  assert.equal(record.proof,'image')
+  const url='/api/admin/badges?image='+record.profile.handle+'&updated='+record.updated
+  await guest(url,undefined,401)
+  await creator(url,undefined,403)
+  await admin(url+'0',undefined,404)
+  assert.match((await admin(url)).image,/^data:image\/webp;base64,/)
+})
+
+test('认证只接受本人已提交的有效作品，撤稿不再允许通过，审核发布后仍可验证',async t=>{
+  const {creator,admin,signup}=await fixture(t)
+  const other=await signup('其他作者')
+  for(const actor of [creator,other])await actor('/api/network',{action:'profile',nickname:'测试主页',theme:'iris'})
+  const post=await creator('/api/studio',{action:'submit',work:testItem})
+  const apply={action:'apply',workId:post.id,workVersion:String(post.version),note:'站内作品'}
+  await other('/api/network',apply,409)
+  await creator('/api/network',{...apply,proof:'https://example.org'},400)
+  const network=await creator('/api/network',apply)
+  assert.equal(network.proofWorks[0].id,post.id)
+  let row=(await admin('/api/admin/badges')).items[0]
+  assert.equal(row.proofWork.status,'pending')
+  const draft=await creator('/api/studio',{action:'withdraw',...post})
+  assert.deepEqual((await creator('/api/network')).proofWorks,[])
+  const review={action:'approve',handle:row.profile.handle,updated:row.updated}
+  await admin('/api/admin/badges',review,409)
+  await admin('/api/admin/badges',{...review,action:'reject',reason:'更新作品'})
+  const next=await creator('/api/studio',{action:'submit',...draft,work:testItem})
+  await creator('/api/network',{...apply,workVersion:next.version})
+  await admin('/api/admin/review',{action:'approve',...next})
+  row=(await admin('/api/admin/badges')).items[0]
+  assert.equal(row.proofWork.status,'published')
+  await admin('/api/admin/badges',{...review,updated:row.updated})
+  assert.equal((await creator('/api/network')).badge.status,'approved')
+})
+
 async function fixture(t, demo=true) {
   const folder=await mkdtemp(join(tmpdir(),'swan-platform-'))
   let dbFile=join(folder,'person.db'),opsFile=join(folder,'ops.db')
@@ -73,6 +116,41 @@ async function fixture(t, demo=true) {
   }
   return {guest:client(),creator,admin,signup,client,publish,restart,certify,folder,dbFile,opsFile,stop}
 }
+
+test('设计师认证仅站长可自审，服务端忽略伪造的自审标记并记录审计',async t=>{
+  const {admin,creator,opsFile}=await fixture(t)
+  await admin('/api/admin/users',{id:creator.id,role:'editor'})
+  await creator('/api/login',creator.auth)
+  const path='/api/admin/badges'
+  for(const [actor,nickname] of [[admin,'站长作品'],[creator,'编辑作品']]){
+    await actor('/api/network',{action:'profile',nickname,bio:'个人作品',theme:'iris'})
+    await actor('/api/network',{action:'apply',proof:'https://example.org/portfolio',note:'证明'})
+  }
+  const own=async actor=>(await actor(path)).items.find(a=>a.self)
+  const editor=await own(creator)
+  assert.equal(editor.canSelfReview,false)
+  const request=(a,action)=>({action,handle:a.profile.handle,updated:a.updated,reason:'测试审核'})
+  for(const action of ['approve','reject','revoke'])
+    await creator(path,{...request(editor,action),canSelfReview:true,owner:true},403)
+  assert.equal((await own(creator)).status,'pending')
+  const owner=await own(admin)
+  assert.equal(owner.canSelfReview,true)
+  assert.equal((await admin(path)).items.find(a=>!a.self).canSelfReview,false)
+  await admin(path,request(owner,'approve'))
+  await admin(path,request(owner,'approve'),409)
+  const approved=await own(admin)
+  assert.equal(approved.status,'approved')
+  await admin(path,request(approved,'revoke'))
+  assert.equal((await own(admin)).status,'revoked')
+  await admin(path,request(editor,'reject'))
+  assert.equal((await own(creator)).status,'rejected')
+  const db=new DatabaseSync(opsFile,{readOnly:true})
+  try{
+    const events=db.prepare("SELECT actorId,target FROM audit WHERE action LIKE '站长自审%'").all()
+    assert.equal(events.length,2)
+    assert.ok(events.every(e=>e.actorId===admin.id&&e.target===owner.profile.handle))
+  }finally{db.close()}
+})
 
 test('登录弹窗复用的公开设置仅在演示部署中显示体验入口',async t=>{
   for (const demo of [false, true]) {

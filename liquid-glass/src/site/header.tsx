@@ -23,9 +23,10 @@ import { brand, LOCALE_KEY, localeParam, localizedPath, type Locale } from './i1
 import { DocLink, exactActive } from './links'
 import { turnTheme, useTheme, warmTheme } from './theme'
 import { communityName } from './space/model'
+import { copyFor } from './space/lex'
 import { UI, inspirationLabel, sitesLabel } from './ui'
 
-import { AccountButton } from './account'
+import { AccountButton, useAccount } from './account'
 import { PreferenceContent, PreferenceTriggers, TypographyPanel, useCompactTheme } from './typography-menu'
 import { pickSitesLocaleSwitchState } from './collection/site-return-state'
 import {
@@ -33,9 +34,11 @@ import {
 } from '@/components/liquid-glass/glass-dropdown-menu'
 
 type MenuId = 'docs'
-type Section = MenuId | 'components' | 'community' | 'inspiration' | 'sites' | 'ai' | null
+type Section = MenuId | 'components' | 'community' | 'inspiration' | 'sites' | 'ai' | 'following' | null
+type MenuProps = { locale: Locale; section: Section; workspace?: boolean; followingHref?: string }
 
 function sectionFor(path: string): Section {
+  if (/\/following\/?$/.test(path)) return 'following'
   if (/\/docs\/ai\/?$|\/ai\//.test(path)) return 'ai'
   if (/\/community(?:\/|$)/.test(path)) return 'community'
   if (/\/sites(?:\/|$)/.test(path)) return 'sites'
@@ -140,7 +143,7 @@ function DocsPanel({ locale, workspace }: { locale: Locale; workspace: boolean }
 /** Where the highlight sits; null until the pointer or focus first reaches the dock. */
 type Hl = { x: number; w: number; instant: boolean }
 
-export function Dock({ locale, section, workspace = false }: { locale: Locale; section: Section; workspace?: boolean }) {
+export function Dock({ locale, section, workspace = false, followingHref }: MenuProps) {
   const t = UI[locale].nav
   const p = { locale: localeParam(locale) }
   const [value, setValue] = useState('')
@@ -205,7 +208,10 @@ export function Dock({ locale, section, workspace = false }: { locale: Locale; s
       <NavigationMenuList
         onPointerEnter={() => setPointerIn(true)}
         onPointerLeave={() => setPointerIn(false)}
-        className="rounded-full border border-border bg-surface/70 p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+        className={cn(
+          'rounded-full border border-border bg-surface/70 p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04)]',
+          followingHref && 'max-[84rem]:[&>li>:is(a,button)]:px-2',
+        )}
       >
         <li
           aria-hidden
@@ -259,6 +265,16 @@ export function Dock({ locale, section, workspace = false }: { locale: Locale; s
             </Link>
           </NavigationMenuLink>
         </NavigationMenuItem>
+        {followingHref && (
+          <NavigationMenuItem>
+            <NavigationMenuLink asChild>
+              <a href={followingHref} {...follow} aria-current={section === 'following' ? 'page' : undefined}
+                className={cn(navigationMenuTriggerStyle(), section === 'following' && 'font-medium text-foreground')}>
+                {copyFor(locale).network}
+              </a>
+            </NavigationMenuLink>
+          </NavigationMenuItem>
+        )}
       </NavigationMenuList>
     </NavigationMenu>
   )
@@ -268,7 +284,7 @@ export function Dock({ locale, section, workspace = false }: { locale: Locale; s
 
 /** The phone menu: a full-screen sheet whose top row repeats the header, so only the menu
  * icon turns into a close icon. Rails run its full height, like the page's. */
-export function MobileMenu({ locale, section, workspace = false }: { locale: Locale; section: Section; workspace?: boolean }) {
+export function MobileMenu({ locale, section, workspace = false, followingHref }: MenuProps) {
   const { hidden } = usePublication()
   const t = UI[locale]
   const [open, setOpen] = useState(false)
@@ -364,6 +380,11 @@ export function MobileMenu({ locale, section, workspace = false }: { locale: Loc
                   {t.nav.ai}
                 </Link>,
               )}
+              {followingHref && close(
+                <a href={followingHref} aria-current={section === 'following' ? 'page' : undefined} className={row}>
+                  {copyFor(locale).network}
+                </a>,
+              )}
             </div>
             <TypographyPanel locale={locale} />
             <div className="flex flex-col">
@@ -410,6 +431,8 @@ export function MobileMenu({ locale, section, workspace = false }: { locale: Loc
 
 export function SiteHeader({ locale }: { locale: Locale }) {
   const p = { locale: localeParam(locale) }
+  const { profile } = useAccount()
+  const followingHref = profile?.user.id ? localizedPath('/following', locale) : undefined
   const path = useLocation({ select: (l) => l.pathname })
   const home = /^\/([a-z]{2}\/?)?$/.test(path)
   const section = sectionFor(path.replace(/\/$/, ''))
@@ -447,20 +470,18 @@ export function SiteHeader({ locale }: { locale: Locale }) {
         }}
       />
       {/* The header is part of the frame: its rails are the page's rails, its border the first divider. */}
-      <div className={`${column} flex h-16 items-center gap-1 px-2 min-[370px]:px-4 sm:gap-5 sm:px-6`}>
+      <div className={`${column} flex h-16 items-center gap-1 px-2 min-[370px]:px-4 sm:gap-5 sm:px-6 min-[74rem]:grid min-[74rem]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]`}>
         <Rivets at={['bl', 'br']} />
-        <Link to="/{-$locale}" params={p} activeOptions={exactActive} aria-label={brand(locale)} className="flex shrink-0 items-center text-foreground">
+        <Link to="/{-$locale}" params={p} activeOptions={exactActive} aria-label={brand(locale)} className="flex shrink-0 items-center justify-self-start text-foreground">
           <Wordmark locale={locale} />
         </Link>
-        {/* w-max: centred from the middle, the dock would otherwise only get half the bar and
-            wrap its labels at tablet widths. */}
-        <div className="absolute left-1/2 hidden w-max -translate-x-1/2 min-[74rem]:block">
-          <Dock locale={locale} section={section} />
+        <div className="hidden w-max min-[74rem]:block">
+          <Dock locale={locale} section={section} followingHref={followingHref} />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1 max-[375px]:gap-0 sm:gap-2">
           <LanguageMenu locale={locale} />
           <AccountButton locale={locale} />
-          <MobileMenu locale={locale} section={section} />
+          <MobileMenu locale={locale} section={section} followingHref={followingHref} />
         </div>
       </div>
     </header>

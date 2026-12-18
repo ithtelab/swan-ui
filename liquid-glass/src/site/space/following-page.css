@@ -1,0 +1,87 @@
+.fl-page {
+  --fl-gap: clamp(16px, 3vw, 44px);
+  min-height: 75svh;
+  padding: clamp(32px, 5vw, 68px) var(--fl-gap) 80px;
+  color: var(--foreground);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.fl-page h1 { font-size: clamp(28px, 3.4vw, 42px); line-height: 1.2; font-weight: 650; letter-spacing: -.04em }
+.fl-page h2 { font-size: 18px; line-height: 1.4; letter-spacing: -.02em; font-weight: 600 }
+.fl-page small { font-size: 14px; font-weight: 450; color: var(--muted-foreground); margin-inline-start: 5px }
+.fl-page button { cursor: pointer }
+.fl-page :is(button,a):focus-visible, .fl-find:focus-within { outline: 2px solid var(--ring); outline-offset: 3px }
+.fl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+.fl-page > header { margin-bottom: 32px }
+.fl-link, .fl-primary, .fl-find, .fl-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  border-radius: 999px;
+}
+.fl-link, .fl-meta, .fl-meta a, .fl-list p, .fl-empty, .fl-find { color: var(--muted-foreground) }
+.fl-primary { color: var(--background); background: var(--foreground); min-height: 42px; padding: 0 21px; font-weight: 550; margin-top: 8px }
+.fl-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 44px 12px 52px; min-height: 244px }
+.fl-empty h2 { color: var(--foreground); font-size: 21px }
+.fl-empty p { line-height: 1.7; max-width: 48ch; text-wrap: pretty }
+.fl-mark {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 3px 10px #00000008, 0 0 0 7px var(--muted);
+  margin-bottom: 12px;
+}
+.fl-creators { border-block: 1px solid var(--rail); padding: 22px 0 12px; margin-bottom: 30px }
+.fl-find { background: var(--muted); padding: 0 14px; border: 1px solid var(--border); max-width: 100% }
+.fl-find input { color: var(--foreground); min-width: 0; width: 180px; background: transparent; outline: none; font-size: 14px }
+.fl-find input::placeholder { color: var(--muted-foreground) }
+.fl-list { display: flex; align-items: center; gap: 10px; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; padding: 20px 5px 12px }
+.fl-list button { display: grid; justify-items: center; gap: 10px; padding: 6px 0; width: 84px; flex: none; font-size: 13px; border-radius: 12px }
+.fl-all { width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; background: var(--muted) }
+.fl-list button[aria-pressed=true] { font-weight: 600 }
+.fl-list button[aria-pressed=true] > :first-child { outline: 2px solid var(--foreground); outline-offset: 3px }
+.fl-list bdi, .fl-meta bdi, .fl-work h3 { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.fl-discovery { border-top: 1px solid var(--rail); padding-top: 28px }
+.fl-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 30px 20px; margin-top: 20px }
+.fl-grid article { min-width: 0 }
+.fl-work { display: block; border-radius: 16px }
+.fl-art {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  aspect-ratio: 1.6;
+  background: var(--stage);
+  isolation: isolate;
+}
+.fl-art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid var(--border); pointer-events: none }
+.fl-art > span { display: grid; place-content: center; justify-items: center; height: 100%; gap: 10px; color: var(--muted-foreground) }
+.fl-art .sw-poster { position: absolute; inset: 0; pointer-events: none }
+.fl-work h3 { font-size: 16px; font-weight: 600; margin: 14px 0 2px; letter-spacing: -.015em }
+.fl-meta { display: flex; align-items: center; justify-content: space-between; gap: 15px; font-size: 13px }
+.fl-meta a { min-width: 0 }
+.fl-meta time { flex: none; font-variant-numeric: tabular-nums }
+@media (hover: hover) {
+  .fl-link:hover, .fl-meta a:hover { color: var(--foreground) }
+  .fl-list button:hover { background: var(--muted) }
+  .fl-primary:hover { opacity: .84 }
+  .fl-work:hover h3 { text-decoration: underline; text-underline-offset: 3px }
+}
+@media (max-width: 950px) {
+  .fl-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 640px) {
+  .fl-page > header { margin-bottom: 24px }
+  .fl-page h2 { font-size: 17px }
+  .fl-list { gap: 4px; padding-inline: 5px; margin-inline: -5px }
+  .fl-list button { width: 70px }
+  .fl-find { width: 100%; min-height: 42px }
+  .fl-find input { flex: 1; font-size: 16px }
+  .fl-grid { grid-template-columns: minmax(0,1fr); row-gap: 22px }
+  .fl-empty { padding: 32px 4px 40px }
+}

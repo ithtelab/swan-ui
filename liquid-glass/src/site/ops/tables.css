@@ -188,7 +188,7 @@
 .ops-grid .ops-grid-id .ops-grid-uid { font: 400 var(--text-micro)/1.35 var(--font-mono); letter-spacing:.015em; }
 .ops-grid-id .ops-grid-uid span { white-space:nowrap; }
 .ops-grid-id .ops-grid-uid span+span { margin-left:.5rem; padding-left:.5rem; border-left:1px solid var(--grid-line); }
-.ops-grid[data-compact=true] .ops-grid-uid { display:none; }
+.ops-grid[data-compact=true] .ops-grid-uid span+span { display:none; }
 .ops-grid-id { min-width: 0; max-width: 100%; }
 .ops-grid-name { display: block; max-width: 100%; text-align: start; border-radius: .25rem; }
 .ops-grid-name:hover { color: var(--kind-improved); }

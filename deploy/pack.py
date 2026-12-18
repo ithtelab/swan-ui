@@ -142,6 +142,11 @@ with TemporaryDirectory(dir=root) as tmp:
         required = {
             *deployment_files, "compose.yaml", "Dockerfile", ".dockerignore",
             *test_support,
+            "prototype/tests/signup-mailbox.mjs", "prototype/src/member-number.mjs",
+            "prototype/src/mail-template.mjs","prototype/src/human-check.mjs","prototype/src/human-gate.mjs",
+            "liquid-glass/src/site/thanks-people.ts","liquid-glass/src/site/thanks.tsx",
+            "liquid-glass/src/site/swan/first-frame.webp","liquid-glass/src/routes/{-$locale}/thanks.tsx",
+            "liquid-glass/src/site/space/feedback-dialog.tsx",
             "prototype/src/compile-service.mjs", "prototype/src/compile-worker.mjs",
             "prototype/src/generation.mjs", "prototype/src/generation-model.mjs",
             "liquid-glass/src/site/space/lab-compile.ts", "liquid-glass/src/site/space/lab-generation.tsx",
@@ -209,6 +214,8 @@ with TemporaryDirectory(dir=root) as tmp:
             "integrations/README.md", "integrations/README.en.md", "integrations/tests/verify-ai-browser.py",
             "liquid-glass/pnpm-lock.yaml", "liquid-glass/LICENSE",
             "liquid-glass/public/changelog.md",
+            "liquid-glass/public/liquid-glass-changelog.md",
+            *(f"liquid-glass/public/{lang}/liquid-glass-changelog.md" for lang in ("ko", "ja", "tr", "en")),
             *(f"liquid-glass/public/{lang}/changelog.md" for lang in ("ko", "ja", "tr", "en")),
         }
         for pattern in (

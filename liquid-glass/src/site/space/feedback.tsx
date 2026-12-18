@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowUp02Icon, CheckmarkCircle02Icon, CopyIcon, RefreshIcon } from '@hugeicons/core-free-icons'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButtonGroupText, GlassTabs } from '@/components/liquid-glass'
@@ -8,13 +8,14 @@ import { localizedPath, type Locale } from '../i18n'
 import type { Management } from '../ops/management'
 import { Icon } from './controls'
 import { api, ApiIssue, useData } from './model'
-import { Action, fields, PortalInput, shortDate, State, useTask, type Area } from './portal'
+import { shortDate, State, type Area } from './portal'
 import { Avatar, Dialog } from './preview'
 import { copyFor } from './lex'
 import { words } from './words'
 import { categories, feedbackWords } from './feedback-words'
 import { buildFeedbackQuery, createFeedbackDrafts, createFeedbackNavigation, feedbackDraftKey, nextStaffSelectionAfterAction, type FeedbackAction, type FeedbackDraft } from './feedback-selection'
 import { pickFeedbackRecoveryTarget, shouldRestoreFeedbackFocus } from './feedback-focus'
+import { FeedbackCompose, icons } from './feedback-compose'
 import './feedback.css'
 
 type Link={id:string;title:string;path:string}
@@ -28,16 +29,8 @@ type Results={page:number;total:number;perPage:number;items:Request[];selected:D
 const scopes={waiting:'等待处理',issues:'普通反馈',recommend:'资源推荐',mine:'由我处理',unassigned:'未分配',replied:'已回复',closed:'已结束',all:'全部对话'}
 type Scope=keyof typeof scopes
 type MemberScope='waiting'|'all'|'replied'|'closed'
-const icons={preview:'albums',link:'pin',content:'edit',idea:'star',account:'profile',recommend:'works',other:'feedback'} as const
 const reference=(row:Request)=>row.number||row.id.slice(-8).toUpperCase()
 const overdue=(row:Request)=>row.waiting!=null&&Date.now()-row.waiting>(row.kind==='recommend'?48:24)*3600000
-const feedbackNotice:Record<Locale,string>={
-  zh:'每项反馈都有编号和状态。本站会按实际情况处理，不承诺固定时限。',
-  en:'Each thread has a reference number and status. We handle reports as circumstances allow and do not promise a fixed response deadline.',
-  ko:'각 의견에는 참조 번호와 상태가 있습니다. 상황에 맞춰 처리하며 고정된 처리 기한은 약속하지 않습니다.',
-  ja:'各フィードバックには受付番号と状態があります。状況に応じて対応し、固定の回答期限は約束しません。',
-  tr:'Her bildirimin bir referans numarası ve durumu vardır. Koşullara göre ele alırız ve sabit bir yanıt süresi taahhüt etmeyiz.',
-}
 function useHash(){
   const [hash,set]=useState(()=>location.hash)
   useEffect(()=>{
@@ -47,54 +40,10 @@ function useHash(){
   },[])
   return hash
 }
-function NewRequest({desk,locale,hash}:Area&{hash:string}){
-  const t=feedbackWords(locale),c=copyFor(locale),w=words(locale)
-  const {run,message,busy}=useTask(locale)
-  const [kind,change]=useState<Request['kind']>(hash==='#suggest'?'recommend':hash.includes('=')?'preview':'idea')
-  const [attached,attach]=useState(true)
-  const [length,setLength]=useState(0)
-  const resource=hash.split('=')[1]||''
-  const suggest=kind==='recommend'
-  const ref=useData<{resource:Link|null}>(resource?'/api/feedback?resource='+resource:'')
-  const related=attached&&!suggest&&resource
-  function send(event:FormEvent<HTMLFormElement>){
-    const values=fields(event)
-    void run(async()=>{
-      const result=await api<{id:string}>('/api/feedback',{...values,kind,action:'create',resource:related&&ref.data?.resource?.id||''},desk.user.id)
-      location.replace('#feedback='+result.id)
-    })
-  }
-  return <div className="fb-compose">
-    <form className="sp-panel sp-form fb-form" onSubmit={send}>
-      <a href="#feedback" className="sp-link"><Icon name="back" size={15}/>{t.thread}</a>
-      <label>{t.type}
-        <SwanSelect leading={<Icon name={icons[kind]}/>} aria-label={t.type} value={kind} onValueChange={value=>change(value as Request['kind'])}>
-          {categories.map(k=><option key={k} value={k}>{t[k]}</option>)}
-        </SwanSelect>
-      </label>
-      {related&&(ref.data?.resource?<div className="fb-ref">
-        <Icon name="works"/><bdi>{ref.data.resource.title}</bdi>
-        <GlassButton size="sm" className="size-8 p-0!" aria-label={w.cancel} onClick={()=>attach(false)}><Icon name="close"/></GlassButton>
-      </div>:ref.data||ref.failed?<p>{t.missing}</p>:<State locale={locale}/>)}
-      <label>{suggest?t.title:t.subject}<PortalInput required name="title" maxLength={72} dir="auto" autoComplete="off"/></label>
-      {suggest&&<label>{t.source}<PortalInput type="url" name="url" maxLength={650} placeholder="https://" required autoComplete="off"/></label>}
-      <label><span className="fb-label">{suggest?t.note:t.message}<small aria-hidden>{length} / 1200</small></span>
-        <textarea name="message" required rows={5} maxLength={1200} placeholder={suggest?t.why:kind==='idea'?t.ideaHint:t.steps} dir="auto" onChange={event=>setLength(event.currentTarget.value.length)}/></label>
-      <p className="fb-safe"><Icon name="lock" size={15}/>{t.safe}</p>{message}
-      <footer><Action plain disabled={busy} click={()=>location.hash='feedback'}>{w.cancel}</Action>
-        <Action disabled={busy||!!related&&!ref.data&&!ref.failed}>{suggest?t.suggest:t.send}</Action></footer>
-    </form>
-    <aside>
-      <h3><Icon name={suggest?'pin':'feedback'} size={18}/>{suggest?c.suggest:t.new}</h3>
-      {suggest&&<p>{t.review}</p>}<p>{t.private}</p><p>{feedbackNotice[locale]}</p>
-      <a className="sp-link" href="#rights">{c.rights}<Icon name="forward" size={13}/></a>
-    </aside>
-  </div>
-}
 export function MemberFeedback(props:Area){
   const hash=useHash(),{locale,desk}=props
   const [drafts]=useState(createFeedbackDrafts)
-  if(hash==='#suggest'||hash.startsWith('#feedback-new'))return <NewRequest key={hash} hash={hash} {...props}/>
+  if(hash==='#suggest'||hash.startsWith('#feedback-new'))return <FeedbackCompose key={desk.user.id+hash} locale={locale} account={desk.user.id} resource={hash.split('=')[1]||''} recommend={hash==='#suggest'}/>
   return <FeedbackDesk key={desk.user.id} locale={locale} drafts={drafts} account={desk.user.id} member={{name:desk.user.name,photo:desk.access.avatar}}
     initial={hash.match(/^#feedback=([a-f\d]{20})$/)?.[1]}/>
 }

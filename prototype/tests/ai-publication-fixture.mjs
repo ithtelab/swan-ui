@@ -12,6 +12,7 @@ import { termsVersion } from '../src/community-store.mjs'
 import { openLibrary } from '../src/snapshot-store.mjs'
 import { openMotion } from '../src/motion-store.mjs'
 import { openOperations } from '../src/operations.mjs'
+import { createSignupMailbox } from './signup-mailbox.mjs'
 
 // Keep media writes inside this test process, never the repository data dir.
 const assetRoot = await mkdtemp(join(tmpdir(), 'swan-ai-matrix-assets-'))
@@ -135,11 +136,12 @@ export async function startMatrixFixture(t, {
   }
 
   const local = !publicOrigin
+  const mailbox = local ? null : createSignupMailbox()
   let server, port, host, origin
   async function start() {
     server = createSwanServer({
       ...files, publicOrigin, cookieName: 'swan_matrix_test', demo: false, autoSources: false,
-      webSources, publicSources,
+      webSources, publicSources, signupDelivery: mailbox?.signupDelivery,
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
@@ -209,7 +211,8 @@ export async function startMatrixFixture(t, {
   async function register(name) {
     const call = session()
     const auth = { name, password: randomUUID(), consent: termsVersion }
-    const res = await call('/api/register', { data: auth, status: 200 })
+    const data = local ? auth : { ...auth, ...await mailbox.verification(call) }
+    const res = await call('/api/register', { data, status: 200 })
     assert.equal(typeof res.body.user?.id, 'string')
     return { call, auth, id: res.body.user.id }
   }

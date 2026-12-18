@@ -81,6 +81,8 @@ export const words = {
   html: ['含 HTML', 'With HTML', 'HTML 포함', 'HTML あり', 'HTML dahil'],
   promptOnly: ['仅提示词', 'Prompt only', '프롬프트만', '指示文のみ', 'Yalnızca istem'],
   concept: ['按提示词重建的首屏', 'Hero recreated from prompt', '프롬프트로 재구성한 첫 화면', 'プロンプトから再構成した画面', 'İstemden oluşturulan ilk ekran'],
+  referenceImage: ['仅参考图', 'Reference image only', '참고 이미지만 제공', '参考画像のみ', 'Yalnızca referans görseli'],
+  referenceVideo: ['仅参考视频', 'Reference video only', '참고 영상만 제공', '参考動画のみ', 'Yalnızca referans videosu'],
   sourceCode: ['HTML 源码', 'HTML source', 'HTML 소스', 'HTML ソース', 'HTML kaynak'],
   promptTitle: ['AI 提示词', 'AI prompt', 'AI 프롬프트', 'AI プロンプト', 'YZ istemi'],
   loading: ['正在加载…', 'Loading…', '불러오는 중…', '読み込み中…', 'Yükleniyor…'],

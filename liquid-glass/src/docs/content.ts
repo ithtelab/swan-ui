@@ -3514,12 +3514,26 @@ type ChangeRecord = {
   changes: Change[]
 }
 
-export type Release = ChangeRecord & { source: 'site' | 'glass'; anchor: string }
+type SiteUpdate = Omit<ChangeRecord, 'version'> & { anchor: string; version?: never }
+export type Release = (SiteUpdate & { source: 'site' }) | (ChangeRecord & { source: 'glass'; anchor: string })
 
 export const CHANGE_KINDS: ChangeKind[] = ['new', 'improved', 'fixed', 'removed']
 
 // Site work is dated. Only the original library publishes numbered releases here.
-const SITE_UPDATES: (ChangeRecord & { anchor: string })[] = [
+const SITE_UPDATES: SiteUpdate[] = [
+  {
+    anchor: 'swan-birth',
+    date: '2026-12-18',
+    title: t('Swan UI was born', 'Swan UI doğdu'),
+    changes: [{
+      kind: 'new',
+      text: t('Thank you to everyone who helped bring Swan UI to life.', 'Swan UI’a hayat veren herkese teşekkürler.'),
+    }],
+  },
+]
+
+/** @internal Development notes from before Swan UI's first public entry. */
+export const INTERNAL_SITE_UPDATES: (ChangeRecord & { anchor: string })[] = [
   {
     anchor: 'filters-and-workspaces',
     version: '3.5.1',
@@ -3747,6 +3761,224 @@ const SITE_UPDATES: (ChangeRecord & { anchor: string })[] = [
 ]
 
 const GLASS_RELEASES: ChangeRecord[] = [
+  {
+    version: '3.4.26',
+    date: '2026-12-16',
+    title: t('Glass draws an inline box that wraps line by line.', 'Cam, satır atlayan bir satır içi kutuyu satır satır çiziyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        text: t(
+          'A highlight, an inline code chip or a link underlined with a bottom border that runs over several lines is drawn under the glass as the page draws it: each line its own piece, the ends closed, every line underlined. It used to be one box around all the lines, over the words before and after it. With `box-decoration-break: clone` each line is a whole box. Thanks to HEOJUNFO.',
+          'Birden çok satıra yayılan bir vurgu, satır içi bir kod kutusu ya da alt kenarla çizilmiş bir bağlantı, camın altında sayfadaki gibi çiziliyor: her satır kendi parçası, uçlar kapalı, her satırın altı çizili. Eskiden bütün satırları saran tek bir kutuydu ve önceki ve sonraki sözcüklerin üstüne taşıyordu. `box-decoration-break: clone` ile her satır ayrı bir kutu. Teşekkürler HEOJUNFO.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.25',
+    date: '2026-12-16',
+    title: t('Long Select lists scroll sooner.', 'Uzun Select listeleri daha erken kaydırılabiliyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'select',
+        text: t(
+          'After the first eight options start to rise, the remaining options rise together with the eighth. Long lists can be scrolled as soon as this short animation ends.',
+          'İlk sekiz seçenek sırayla yükselmeye başlıyor. Kalan seçenekler sekizinciyle birlikte yükseliyor ve bu kısa animasyon bitince uzun listeler kaydırılabiliyor.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.24',
+    date: '2026-12-16',
+    title: t('Search: the line under the field goes with the last letter.', 'Search: alanın altındaki çizgi son harfle birlikte gidiyor.'),
+    changes: [
+      {
+        kind: 'improved',
+        page: 'search',
+        text: t(
+          'Clear the field and the line under it fades out at once (200 ms, opacity only). It used to stay until the glass had shut over the results.',
+          'Alanı boşaltınca altındaki çizgi hemen soluyor (200 ms, yalnız opaklık). Eskiden cam sonuçların üstüne kapanana kadar kalıyordu.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.23',
+    date: '2026-12-14',
+    title: t('Date Reel: the mouse wheel works with reduced motion.', 'Date Reel: hareket azaltıldığında da fare tekerleği çalışıyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'date-reel',
+        text: t(
+          'With reduced motion on, the mouse wheel now moves straight from one entry to the next. Small turns still add up, and the field takes the value once scrolling stops.',
+          'Hareket azaltıldığında fare tekerleği artık bir değerden diğerine doğrudan geçiyor. Küçük kaydırmalar yine birikiyor ve kaydırma durunca alan son değeri alıyor.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.22',
+    date: '2026-12-14',
+    title: t('Search: a late result leaves the next search alone.', 'Search: geç tamamlanan işlem yeni aramayı silmiyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'search',
+        text: t(
+          'Choose a result and start typing again while its action runs. When that action succeeds, the new text and its results stay in the field.',
+          'Bir sonuç seçip işlemi sürerken yeniden yazmaya başlarsanız işlem başarıyla tamamlandığında yeni metin ve sonuçları alanda kalıyor.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.21',
+    date: '2026-12-14',
+    title: t('Action Button: starting over also drops the old page change.', 'Action Button: baştan başlayınca önceki sayfa değişikliği de iptal ediliyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'action-button',
+        text: t(
+          'Change `resetKey` while an action is pending or while the wave gathers and its `sweep.change` no longer takes you to another page when the old action succeeds.',
+          'İşlem sürerken ya da dalga toplanırken `resetKey` değişirse önceki işlem başarıyla sonuçlandığında `sweep.change` artık sizi başka bir sayfaya götürmüyor.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.20',
+    date: '2026-12-14',
+    title: t('Slide to Confirm: disabling the track stops a slide in progress.', 'Slide to Confirm: devre dışı bırakılan çubukta kaydırma duruyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'slide-to-confirm',
+        text: t(
+          'If the track is disabled during a drag or a key press, the thumb goes back without calling `onConfirm`. An action that has already started still runs to completion.',
+          'Sürüklerken ya da bir tuşa basarken çubuk devre dışı bırakılırsa tutamak `onConfirm` çağrılmadan geri dönüyor. Başlamış bir işlem ise tamamlanıyor.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.19',
+    date: '2026-12-14',
+    title: t('Slider: the thumb follows the same steps as the arrow keys.', 'Slider: tutamak ok tuşlarıyla aynı adımları izliyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'slider',
+        text: t(
+          'With `min={1}` and `step={2}`, a press or drag now picks 1, 3, 5 and so on. The number beside the label shows fractional steps too, just as the form submits them.',
+          '`min={1}` ve `step={2}` ile basınca ya da sürükleyince artık 1, 3, 5 diye ilerleniyor. Etiketin yanındaki sayı da kesirli adımları formun gönderdiği gibi gösteriyor.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.18',
+    date: '2026-12-12',
+    title: t('Carousel: the glass on the ends is back on touch screens.', 'Carousel: uçlardaki cam dokunmatik ekranlarda geri geldi.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'carousel',
+        text: t(
+          '3.4.17 left the ends plain on a touch screen, and with them went the bend and the parting colours. The glass (`bend`) is drawn there again. Under a finger the browser scrolls the row before a frame of the kit\'s can follow, so the glass now draws the slides where they will be a frame on, by how fast the row is going, and no longer a frame behind.',
+          '3.4.17 dokunmatik ekranda uçları yalın bırakmıştı; kırılma ve ayrışan renkler de onunla gitmişti. Cam (`bend`) orada yeniden çiziliyor. Parmağın altında tarayıcı sırayı kitin bir karesi yetişemeden kaydırır; cam artık slaytları bir kare geriden değil, sıranın hızına göre bir kare sonra olacakları yerde çiziyor.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.17',
+    date: '2026-12-12',
+    title: t('Carousel: smooth on a phone, and its last slide comes to the middle.', 'Carousel: telefonda akıcı, son slaydı da ortaya geliyor.'),
+    changes: [
+      {
+        kind: 'fixed',
+        page: 'carousel',
+        text: t(
+          'In Safari on an iPhone the last slide of a horizontal Carousel stopped at the window\'s edge and not in its middle. WebKit sized the row by what its slides hold and not by their size, so the room after the last one was lost; a slide now says its size as a width too.',
+          'iPhone\'da Safari\'de yatay bir Carousel\'in son slaydı pencerenin ortasında değil kenarında duruyordu. WebKit sırayı slaytların boyutuna göre değil içlerindekine göre ölçüyordu, bu yüzden sonuncudan sonraki boşluk kayboluyordu; slayt artık boyutunu genişlik olarak da söylüyor.',
+        ),
+      },
+      {
+        kind: 'fixed',
+        page: 'carousel',
+        text: t(
+          'On a touch screen the glass on the ends (`bend`) showed the slides a frame or two behind while the row was dragged: doubled pictures and a jump at the ends. A phone scrolls the row faster than the glass can be drawn, so on a touch screen the ends are now left plain; with a mouse or a trackpad nothing has changed.',
+          'Dokunmatik ekranda uçlardaki cam (`bend`), sıra sürüklenirken slaytları bir iki kare geriden gösteriyordu: çift görüntü ve uçlarda sıçrama. Telefon sırayı camın çizilebildiğinden hızlı kaydırıyor; bu yüzden dokunmatik ekranda uçlar artık yalın bırakılıyor. Fare ya da izleme dörtgeniyle hiçbir şey değişmedi.',
+        ),
+      },
+      {
+        kind: 'improved',
+        page: 'carousel',
+        text: t(
+          'The Carousel page opens with the vertical carousel, and the horizontal one is its example.',
+          'Carousel sayfası dikey carousel ile açılıyor; yatay olan artık örneği.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.16',
+    date: '2026-12-12',
+    title: t('Carousel: plain ends unless you ask for the fade.', 'Carousel: sen istemedikçe uçlar yalın.'),
+    changes: [
+      {
+        kind: 'improved',
+        page: 'carousel',
+        text: t(
+          'The ends of a Carousel no longer blur and fade by themselves, on any screen: `fade` on `GlassCarouselSlides` is now off unless you ask, and a slide is cut off where the window ends (or passes under the glass, with `bend`). `fade` brings the blur and the fade back as they were, and still takes `edge` and `blur`. If you relied on the old look, add `fade`.',
+          'Bir Carousel\'in uçları artık hiçbir ekranda kendiliğinden bulanıklaşıp sönmüyor: `GlassCarouselSlides` üstündeki `fade` artık sen istemedikçe kapalı ve slayt pencerenin bittiği yerde kesiliyor (ya da `bend` ile camın altından geçiyor). `fade`, blur\'u ve sönmeyi eskisi gibi geri getirir; `edge` ve `blur` almaya devam eder. Eski görünüme güveniyorsan `fade` ekle.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.15',
+    date: '2026-12-12',
+    title: t('Carousel: on a phone the ends only fade again.', 'Carousel: telefonda uçlar yine yalnızca sönüyor.'),
+    changes: [
+      {
+        kind: 'improved',
+        page: 'carousel',
+        text: t(
+          'The blur that 3.4.14 drew on the ends of a Carousel on a phone is set aside for now: under Tailwind\'s `sm` the ends only fade, as they did before it. The controls keep their 48 px there, and nothing has changed from `sm` up.',
+          '3.4.14\'ün telefonda bir Carousel\'in uçlarına çizdiği blur şimdilik kenara alındı: Tailwind\'in `sm` genişliğinin altında uçlar, ondan önce olduğu gibi yalnızca sönüyor. Kontroller orada 48 px kalıyor; `sm` ve üstünde hiçbir şey değişmedi.',
+        ),
+      },
+    ],
+  },
+  {
+    version: '3.4.14',
+    date: '2026-12-12',
+    title: t('Carousel on a phone: blurred ends and full-size controls.', 'Telefonda Carousel: bulanık uçlar ve tam boy kontroller.'),
+    changes: [
+      {
+        kind: 'improved',
+        page: 'carousel',
+        text: t(
+          'On a phone the ends of a Carousel only faded: the progressive blur is layers of `backdrop-filter`, which stutter over a row that moves there, so they were left out under Tailwind\'s `sm`. The same blur is now drawn there in WebGL2, by the canvases that already draw the glass on the ends, from a picture of each slide taken once: nothing is pictured while the row moves. It stops where the slide in the middle begins, so that one stays sharp. From `sm` up nothing has changed.',
+          'Telefonda bir Carousel\'in uçları yalnızca sönüyordu: progressive blur, orada hareket eden bir sıranın üstünde takılan `backdrop-filter` katmanlarıdır ve bu yüzden Tailwind\'in `sm` genişliğinin altında bırakılmıştı. Aynı blur artık orada WebGL2 ile çiziliyor; uçlardaki camı zaten çizen canvas\'lar, her slaydın bir kez çekilen resminden çiziyor: sıra hareket ederken resim çekilmiyor. Ortadaki slaydın başladığı yerde bitiyor, yani o net kalıyor. `sm` ve üstünde hiçbir şey değişmedi.',
+        ),
+      },
+      {
+        kind: 'improved',
+        page: 'carousel',
+        text: t(
+          'The controls under a Carousel stay 48 px on a phone. They used to drop to 32 px in every carousel under 420 px wide; now they do only where the row does not fit at 48 px, which the carousel measures. Beside a vertical carousel under 340 px wide the two columns are 32 px, so the slides keep their room, and the vertical example sizes its slides by the carousel\'s width there, so its pictures stay square.',
+          'Bir Carousel\'in altındaki kontroller telefonda 48 px kalıyor. Eskiden 420 px\'ten dar her carousel\'de 32 px\'e düşüyorlardı; artık yalnızca satırın 48 px\'te sığmadığı yerde düşüyorlar, bunu carousel ölçüyor. 340 px\'ten dar bir dikey carousel\'in yanındaki iki sütun 32 px, böylece slaytlara yer kalıyor; dikey örnek de orada slaytlarını carousel\'in genişliğine göre boyutlandırıyor, yani resimleri kare kalıyor.',
+        ),
+      },
+    ],
+  },
   {
     version: '3.4.13',
     date: '2026-12-12',
@@ -7294,7 +7526,7 @@ export function changelogGroups(entries: Release[]) {
   const out: { id: string; source: Release['source']; label: string; releases: Release[] }[] = []
   for (const r of entries) {
     const site = r.source === 'site'
-    const id = site ? 'day-' + r.date : 'v' + minorOf(r.version)
+    const id = r.source === 'site' ? 'day-' + r.date : 'v' + minorOf(r.version)
     const last = out.at(-1)
     if (last?.id === id) last.releases.push(r)
     else out.push({ id, source: r.source, label: site ? r.date : id, releases: [r] })
@@ -7305,19 +7537,18 @@ export function changelogGroups(entries: Release[]) {
 const isComponent = (slug?: string) => CATALOG.some((p) => p.slug === slug)
 
 /**
- * The news. Only a release that adds a component, or one that opens a new major version
- * (2.0.0), is announced to visitors ("What's new", the New pills); everything shipped after
- * it is a patch release and lives in the changelog.
+ * The component badges follow upstream announcements. Swan updates have their own timeline.
  */
 const isAnnounced = (r: Release) => (r.source === 'glass' && /^\d+\.0\.0$/.test(r.version)) || r.changes.some((c) => c.kind === 'new' && isComponent(c.page))
-export const FEATURED = RELEASES.find(isAnnounced) ?? LATEST
+const COMPONENT_RELEASES = RELEASES.filter(r => r.source === 'glass')
+const FEATURED = COMPONENT_RELEASES.find(isAnnounced) ?? COMPONENT_RELEASES[0]
 
 /** Changes about one docs page, newest first, each with its release. */
 export const newsOf = (slug: string) =>
-  RELEASES.flatMap((r) => r.changes.filter((c) => c.page === slug).map((c) => ({ ...c, version: r.version, date: r.date, source: r.source, anchor: r.anchor })))
+  COMPONENT_RELEASES.flatMap((r) => r.changes.filter((c) => c.page === slug).map((c) => ({ ...c, version: r.version, date: r.date, source: r.source, anchor: r.anchor })))
 
 /** The releases of the current line: the announced one and the patches shipped after it. */
-const CURRENT = RELEASES.slice(0, RELEASES.indexOf(FEATURED) + 1)
+const CURRENT = COMPONENT_RELEASES.slice(0, COMPONENT_RELEASES.indexOf(FEATURED) + 1)
 
 /**
  * The sidebar pill: "new" on the components the announced release added, until the next one;

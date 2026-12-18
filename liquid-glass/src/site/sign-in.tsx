@@ -1,6 +1,7 @@
 'use client'
 
 import { siteWrite } from './write-policy.ts'
+import { humanCheck, HumanCheckError, verificationFailed } from './human-check'
 import { Cancel01Icon, ViewIcon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -15,12 +16,17 @@ import { TemporaryPassword, temporaryWords, type TemporaryExit } from './space/t
 import { readTemporaryLogin, validSignInPassword, type TemporaryLogin } from './space/temporary-login'
 import { copyFor } from './space/lex'
 import { termsVersion } from './space/policy-version'
-import { normalizeInvitation, readSignInResponse, responseIssue, type SignInIssue as Issue } from './sign-in-state'
+import { normalizeInvitation, readSignInResponse, responseIssue, type SignInIssue } from './sign-in-state'
 import { usePublication } from './publication'
 import { words } from './space/words'
 
+type Issue = SignInIssue | 'badAddress' | 'badEmailCode' | 'accountTaken' | 'mailOffline' | 'humanCheck'
+
 const copy = {
   zh: {
+    badAddress: '请输入有效的邮箱地址。', badEmailCode: '邮箱验证码错误或已过期，请核对或重新获取。',
+    accountTaken: '用户名或邮箱已被使用，请登录或更换。', mailOffline: '邮箱验证服务暂不可用，注册已暂停。',
+    codeSent: '验证码已发送，请查收邮件。',
     invite: '邀请码', invited: '当前仅限邀请注册，请填写站长提供的邀请码。', code: '邀请码无效、已过期或名额已用完。请联系邀请人。',
     disabled: '账号已停用，请联系站点管理员。', closed: '本站暂时关闭了新用户注册。',
     signInTitle: '登录天鹅 UI', createTitle: '创建天鹅 UI 账号',
@@ -34,6 +40,9 @@ const copy = {
     forbidden: '请从天鹅 UI 网站登录。', rateLimited: '操作过于频繁，请稍后再试。', unavailable: '暂时无法连接服务，请稍后再试。',
   },
   en: {
+    badAddress: 'Enter a valid email address.', badEmailCode: 'The email code is incorrect or expired. Check it or request a new one.',
+    accountTaken: 'That username or email is already in use. Sign in or try another.', mailOffline: 'Registration is paused while email verification is unavailable.',
+    codeSent: 'Code sent. Check your inbox.',
     invite: 'Invitation code', invited: 'Registration is by invitation. Enter the code you received.', code: 'This code is invalid, expired or full. Please contact your host.',
     disabled: 'This account is disabled. Contact the site administrator.', closed: 'Registration is temporarily closed.',
     signInTitle: 'Sign in to Swan UI', createTitle: 'Create a Swan UI account',
@@ -47,6 +56,9 @@ const copy = {
     forbidden: 'Sign in from the Swan UI website.', rateLimited: 'Too many attempts. Please wait and try again.', unavailable: 'The service is unavailable. Please try again later.',
   },
   ja: {
+    badAddress: '有効なメールアドレスを入力してください。', badEmailCode: '認証コードが違うか期限切れです。確認するか、再送信してください。',
+    accountTaken: 'ユーザー名またはメールアドレスは登録済みです。ログインするか、変更してください。', mailOffline: 'メール認証が利用できないため、新規登録を一時停止しています。',
+    codeSent: '認証コードを送信しました。メールをご確認ください。',
     invite: '招待コード', invited: '現在は招待制です。受け取った招待コードを入力してください。', code: 'コードが無効、期限切れ、または定員に達しています。招待者にご確認ください。',
     disabled: 'このアカウントは停止されています。管理者にお問い合わせください。', closed: '新規登録は一時停止中です。',
     signInTitle: 'Swan UI にログイン', createTitle: 'Swan UI のアカウント作成',
@@ -60,6 +72,9 @@ const copy = {
     forbidden: 'Swan UI のサイトからログインしてください。', rateLimited: '試行回数が多すぎます。しばらくしてから再試行してください。', unavailable: 'サービスに接続できません。しばらくしてから再試行してください。',
   },
   ko: {
+    badAddress: '올바른 이메일 주소를 입력하세요.', badEmailCode: '인증 코드가 틀렸거나 만료됐어요. 확인하거나 새 코드를 받으세요.',
+    accountTaken: '이미 사용 중인 이름 또는 이메일입니다. 로그인하거나 다른 정보를 입력하세요.', mailOffline: '이메일 인증을 이용할 수 없어 가입이 일시 중단되었습니다.',
+    codeSent: '인증 코드를 보냈어요. 메일함을 확인하세요.',
     invite: '초대 코드', invited: '현재 초대받은 분만 가입할 수 있어요. 초대 코드를 입력해 주세요.', code: '코드가 유효하지 않거나 기간 또는 인원 제한을 초과했어요. 초대한 분에게 문의해 주세요.',
     disabled: '계정이 비활성화되었습니다. 관리자에게 문의하세요.', closed: '현재 회원가입이 중단되었습니다.',
     signInTitle: 'Swan UI 로그인', createTitle: 'Swan UI 계정 만들기',
@@ -73,6 +88,9 @@ const copy = {
     forbidden: 'Swan UI 사이트에서 로그인하세요.', rateLimited: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.', unavailable: '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하세요.',
   },
   tr: {
+    badAddress: 'Geçerli bir e-posta adresi gir.', badEmailCode: 'E-posta kodu yanlış veya süresi dolmuş. Kodu kontrol et veya yenisini iste.',
+    accountTaken: 'Bu kullanıcı adı veya e-posta adresi zaten kullanımda. Giriş yap veya başka birini dene.', mailOffline: 'E-posta doğrulaması kullanılamadığı için kayıtlar geçici olarak durduruldu.',
+    codeSent: 'Kod gönderildi. Gelen kutunu kontrol et.',
     invite: 'Davet kodu', invited: 'Şu anda yalnızca davetle kayıt olabilirsiniz. Size gönderilen kodu girin.', code: 'Kod geçersiz, süresi dolmuş veya kontenjanı dolu. Davet eden kişiyle görüşün.',
     disabled: 'Bu hesap devre dışı. Site yöneticisiyle iletişime geçin.', closed: 'Yeni kayıtlar geçici olarak kapalı.',
     signInTitle: 'Swan UI’ye giriş yap', createTitle: 'Swan UI hesabı oluştur',
@@ -101,24 +119,54 @@ const bookmarkNotice = {
   tr: {expired:'Oturumunuz sona erdi. Kaydedilenleri güncellemek için aynı hesapla tekrar giriş yapın.',changed:'Hesap değişti. Kaydedilenleri güncellemek için önceki hesabınızla giriş yapın.'},
 } as const
 
+function SendCode({ labels, resendAt, busy, sending, send }: {
+  labels: ReturnType<typeof recoveryWords>; resendAt: number; busy: boolean; sending: boolean; send: () => void
+}) {
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((resendAt - Date.now()) / 1000)))
+  useEffect(() => {
+    if (!resendAt) return
+    const timer = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000))
+      setSeconds(left)
+      if (!left) window.clearInterval(timer)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [resendAt])
+  return <button type="button" className="swan-auth-link" disabled={busy || sending || seconds > 0} onClick={send}>
+    {sending ? labels.sending : resendAt ? labels.resend : labels.getEmailCode}{seconds > 0 && <span> ({seconds}s)</span>}
+  </button>
+}
+
+function validAddress(field: HTMLInputElement | null) {
+  return field?.validity.valid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field.value.trim())
+}
+
 export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale; notice?: import('./account-session').SessionNotice; onClose: () => void; onSuccess?: (data: import('./account').Profile) => void }) {
   const t = copy[locale]
   const labels=copyFor(locale)
   const [recover,help]=useState(false)
   const [temporary, setTemporary] = useState<TemporaryLogin>()
   const [returned, setReturned] = useState<TemporaryExit>()
-  const { registration, inviteOnly, demo } = usePublication()
+  const { registration, inviteOnly, demo, policy } = usePublication()
   const id = useId()
   const [open, setOpen] = useState(false)
   const [register, setRegister] = useState(false)
   const [visible, setVisible] = useState(false)
   const [pending, setPending] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [resendAt, setResendAt] = useState(0)
   const [issue, setIssue] = useState<Issue | null>(null)
   const username = useRef<HTMLInputElement>(null)
   const secret = useRef<HTMLInputElement>(null)
   const invitation = useRef<HTMLInputElement>(null)
+  const email = useRef<HTMLInputElement>(null)
+  const emailCode = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController | null>(null)
-  const badName = issue === 'badName' || issue === 'taken'
+  const verifyEmail = register && policy.signupEmail
+  const emailLabels = verifyEmail ? recoveryWords(locale) : null
+  const mailOffline = verifyEmail && !policy.email
+  const badName = issue === 'badName' || issue === 'taken' || issue === 'accountTaken'
+  const badAddress = issue === 'badAddress' || issue === 'accountTaken'
   const badPassword = issue === 'badPassword' || issue === 'invalid'
 
   useEffect(() => {
@@ -153,13 +201,20 @@ export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale;
     setReturned(undefined)
     setVisible(false)
     setIssue(null)
+    setResendAt(0)
     setRegister(!register)
     username.current?.focus()
   }
 
   function report(problem: Issue) {
     setIssue(problem)
-    if (problem === 'badName' || problem === 'taken') username.current?.focus()
+    if (problem === 'badName' || problem === 'taken' || problem === 'accountTaken') username.current?.focus()
+    if (problem === 'badAddress') email.current?.focus()
+    if (problem === 'badEmailCode') {
+      emailCode.current?.focus()
+      emailCode.current?.select()
+    }
+    if (problem === 'mailOffline') window.dispatchEvent(new Event('swan-refresh-publication'))
     if (problem === 'badPassword' || problem === 'invalid') secret.current?.focus()
     if (problem === 'code') {
       if (!invitation.current) window.dispatchEvent(new Event('swan-refresh-publication'))
@@ -167,9 +222,49 @@ export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale;
     }
   }
 
+  async function sendCode() {
+    if (!open || request.current || !verifyEmail || !registration || mailOffline || Date.now() < resendAt) return
+    const field = email.current
+    if (!field || !validAddress(field)) return report('badAddress')
+    const address = field.value.trim()
+    const controller = new AbortController()
+    request.current = controller
+    setSending(true)
+    setIssue(null)
+    try {
+      const proof = await humanCheck(locale, controller.signal, 'signup-mail')
+      if (controller.signal.aborted || email.current !== field || field.value.trim() !== address) return
+      const response = await fetch('/api/register-code', {
+        ...siteWrite, method: 'POST', cache: 'no-store', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ address, proof, ...(inviteOnly && {invitation:normalizeInvitation(invitation.current?.value)}) }),
+      })
+      const data = response.ok ? await response.json() : null
+      if (controller.signal.aborted || email.current !== field || field.value.trim() !== address) return
+      if (response.headers.get('X-Swan-Human-Check') === 'failed') return report('humanCheck')
+      if (response.status === 400) return report('badAddress')
+      if (response.status === 503) return report('mailOffline')
+      if (data?.ok !== true) return report(responseIssue(response.status))
+      const seconds = Number.isSafeInteger(data.resend) && data.resend > 0 ? data.resend : 60
+      setResendAt(Date.now() + seconds * 1000)
+      if (emailCode.current) {
+        emailCode.current.value = ''
+        emailCode.current.focus()
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) report(error instanceof HumanCheckError ? 'humanCheck' : 'unavailable')
+    } finally {
+      if (request.current === controller) {
+        request.current = null
+        if (!controller.signal.aborted) setSending(false)
+      }
+    }
+  }
+
   async function submit(form?:HTMLFormElement) {
     if (!open || request.current || recover || temporary) return
-    if (register && (!registration || !form?.reportValidity())) return
+    if (register && (!registration || mailOffline || !form?.reportValidity())) return
+    if (verifyEmail && !validAddress(email.current)) return report('badAddress')
     const preview=!form
     if (preview && (!demo || register))return
     const name = preview?'':username.current!.value.normalize('NFKC').trim()
@@ -184,16 +279,27 @@ export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale;
     setIssue(null)
     setReturned(undefined)
     try {
+      // Registration already passed the challenge when the email code was sent.
+      const proof = register ? undefined : await humanCheck(locale, controller.signal)
+      if (controller.signal.aborted || request.current !== controller) return
       const response = await fetch(register ? '/api/register' : '/api/login', {
         method: 'POST', cache:'no-store',
         ...siteWrite,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(preview?{preview:'creator'}:{ name, password, ...(register && { consent: termsVersion }),
+        body: JSON.stringify(preview?{preview:'creator',proof}:{ name, password, proof, ...(register && { consent: termsVersion }),
+          ...(verifyEmail && {address:email.current!.value.trim(), code:emailCode.current!.value}),
           ...(register && inviteOnly && {invitation:normalizeInvitation(invitation.current?.value)}) }),
         signal: controller.signal,
       })
+      if (controller.signal.aborted || request.current !== controller) return
+      if (response.headers.get('X-Swan-Human-Check') === 'failed') return report('humanCheck')
       const parsed = await readSignInResponse(response)
       if (controller.signal.aborted || request.current !== controller) return
+      if (verifyEmail && !parsed.ok) {
+        if (response.status === 400 && parsed.issue === 'unavailable') return report('badEmailCode')
+        if (response.status === 409) return report('accountTaken')
+        if (response.status === 503) return report('mailOffline')
+      }
       if (!parsed.ok) return report(parsed.issue)
       const challenge = readTemporaryLogin(parsed.data)
       if (challenge) {
@@ -210,8 +316,8 @@ export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale;
       if (!data?.user?.id || !data.user.name) return report(responseIssue(response.status))
       if (onSuccess) onSuccess(data)
       else location.replace('/dashboard')
-    } catch {
-      if (!controller.signal.aborted) report('unavailable')
+    } catch (error) {
+      if (!controller.signal.aborted) report(error instanceof HumanCheckError ? 'humanCheck' : 'unavailable')
     } finally {
       if (request.current === controller) {
         request.current = null
@@ -236,15 +342,16 @@ export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale;
               <HugeiconsIcon icon={Cancel01Icon} aria-hidden />
             </GlassButton>
           </div>
-          <GlassDialogDescription className="swan-sign-in-note">
-            {temporary ? temporaryWords[locale].note : recover ? recoveryWords(locale).methods : register ? inviteOnly ? t.invited : t.createNote : notice ? bookmarkNotice[locale][notice] : t.signInNote}
+          <GlassDialogDescription className="swan-sign-in-note" role={mailOffline ? 'alert' : undefined}>
+            {temporary ? temporaryWords[locale].note : recover ? recoveryWords(locale).methods : mailOffline ? t.mailOffline : register ? inviteOnly ? t.invited : t.createNote : notice ? bookmarkNotice[locale][notice] : t.signInNote}
           </GlassDialogDescription>
           {temporary?<TemporaryPassword locale={locale} login={temporary} finish={leaveTemporary}/>:
           recover?<Recover locale={locale} back={()=>help(false)}/>:<>
           {(returned==='expired'||returned==='changed')&&<p className="swan-sign-in-result" role={returned==='expired'?'alert':'status'}>
             {returned==='expired'?temporaryWords[locale].expired:recoveryWords(locale).changed}
           </p>}
-          <form method="post" noValidate aria-busy={pending} onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}} onInput={() => setIssue(null)}>
+          {!mailOffline && <form method="post" noValidate aria-busy={pending || sending} className={verifyEmail ? 'swan-signup-email' : undefined}
+            onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}} onInput={() => setIssue(null)}>
             <div>
               <label htmlFor={id + '-name'}>{t.username}</label>
               <GlassInput
@@ -275,6 +382,31 @@ export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale;
                 }
               />
             </div>
+            {emailLabels && <>
+              <div>
+                <label htmlFor={id + '-address'}>{labels.address}</label>
+                <GlassInput {...signInField} ref={email} id={id + '-address'} name="address" type="email"
+                  required readOnly={pending || sending} autoComplete="email" autoCapitalize="off" spellCheck={false}
+                  maxLength={254} placeholder="name@example.com" aria-invalid={badAddress}
+                  aria-describedby={badAddress ? id + '-error' : undefined}
+                  onInput={() => {
+                    setResendAt(0)
+                    if (emailCode.current) emailCode.current.value = ''
+                  }}/>
+              </div>
+              <div>
+                <div className="swan-code-line">
+                  <label htmlFor={id + '-email-code'}>{emailLabels.emailCode}</label>
+                  <SendCode key={resendAt} labels={emailLabels} resendAt={resendAt} busy={pending || !registration}
+                    sending={sending} send={sendCode}/>
+                </div>
+                <GlassInput {...signInField} ref={emailCode} id={id + '-email-code'} name="code"
+                  required readOnly={pending || sending} autoComplete="one-time-code" inputMode="numeric"
+                  pattern="[0-9]{6}" maxLength={6} placeholder={emailLabels.codeHint}
+                  aria-invalid={issue === 'badEmailCode'} aria-describedby={issue === 'badEmailCode' ? id + '-error' : undefined}/>
+                <p role="status" className="swan-code-status">{resendAt > 0 && !issue && t.codeSent}</p>
+              </div>
+            </>}
             {register&&inviteOnly&&<div>
               <label htmlFor={id+'-invite'}>{t.invite}</label>
               <GlassInput {...signInField} ref={invitation} id={id+'-invite'} name="invitation"
@@ -293,15 +425,17 @@ export function SignIn({ locale, notice, onClose, onSuccess }: { locale: Locale;
                 </span>
               </div>
             )}
-            {((register && !registration) || issue) && <p className="swan-sign-in-error" id={id + '-error'} role="alert">{register && !registration ? t.closed : issue && t[issue]}</p>}
-            <GlassButton type="submit" size="lg" material="tinted" tempo="quick" className="w-full bg-[#006de2] text-white dark:bg-[#0875e8]" disabled={pending || (register && !registration)}>
+            {((register && !registration) || issue) && <p className="swan-sign-in-error" id={id + '-error'} role="alert">
+              {register && !registration ? t.closed : issue === 'humanCheck' ? verificationFailed[locale] : issue && t[issue]}
+            </p>}
+            <GlassButton type="submit" size="lg" material="tinted" tempo="quick" className="w-full bg-[#006de2] text-white dark:bg-[#0875e8]" disabled={pending || sending || (register && !registration)}>
               {pending ? (register ? t.registering : t.loggingIn) : (register ? t.register : t.login)}
             </GlassButton>
             {demo&&!register&&<GlassButton type="button" onClick={()=>void submit()} size="lg" tint={0.88} disabled={pending} className="w-full">{words(locale).demo}</GlassButton>}
-          </form>
+          </form>}
           {(registration || register) && <div className="swan-sign-in-mode">
             {register ? t.hasAccount : t.newHere}
-            <button type="button" className="swan-auth-link" disabled={pending}
+            <button type="button" className="swan-auth-link" disabled={pending || sending}
               onClick={switchMode}>{register ? t.login : t.create}</button>
           </div>}
           </>}

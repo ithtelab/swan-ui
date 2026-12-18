@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSwanServer } from '../server.mjs'
 import { termsVersion } from '../src/community-store.mjs'
+import { createSignupMailbox } from './signup-mailbox.mjs'
 
 const host = 'swan.example.org'
 const origin = 'https://' + host
@@ -16,7 +17,9 @@ const staffRoles = ['owner', 'editor', 'reviewer', 'finance', 'support', 'audito
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'swan-security-role-matrix-'))
+  const { signupDelivery, verification } = createSignupMailbox()
   const options = {
+    signupDelivery,
     publicOrigin: origin,
     site: join(root, 'site'),
     dist: join(root, 'dist'),
@@ -83,7 +86,7 @@ async function fixture(t) {
     }
     return { call, clear: () => { cookie = ''; account = '' }, id: () => account }
   }
-  return { root, options, visitor: client(), client }
+  return { root, options, visitor: client(), client, verification }
 }
 
 function assertOk(response, message) {
@@ -95,7 +98,7 @@ async function provision(f) {
   const ownerAccount = { name: '安全测试站长', password: randomUUID() }
   const owner = f.client()
   assertOk(await owner.call('/api/register', {
-    method: 'POST', data: { consent: termsVersion, ...ownerAccount },
+    method: 'POST', data: { consent: termsVersion, ...ownerAccount, ...await f.verification(owner.call) },
   }), '注册临时站长')
   const boot = spawnSync(process.execPath, [
     join(import.meta.dirname, '../src/operations.mjs'), 'bootstrap', ownerAccount.name,
@@ -125,7 +128,7 @@ async function provision(f) {
     const password = randomUUID()
     const member = f.client()
     const registered = assertOk(await member.call('/api/register', {
-      method: 'POST', data: { consent: termsVersion, name, password },
+      method: 'POST', data: { consent: termsVersion, name, password, ...await f.verification(member.call) },
     }), `注册${name}`)
     accounts[key] = { account: { name, password }, id: registered.body.user.id, role }
     clients[key] = member

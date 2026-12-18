@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { openOperations } from '../src/operations.mjs'
 import { opsRoles } from '../src/ops-roles.mjs'
+import { publication } from '../src/publication.mjs'
 import {
   accessibilityAudit, canonicalQualityUrl, generateQualitySignals, normalizeQualityResource,
   opsQuality, qualityTitleKeys,
@@ -154,6 +155,58 @@ test('title and URL normalization produces deterministic, bounded duplicate cand
   const bounded = generateQualitySignals(baseResources(), {maxDuplicatePairs:0})
   assert.equal(bounded.stats.duplicates.candidates, 0)
   assert.equal(bounded.stats.duplicates.truncated, true)
+})
+
+test('shared attribution is not a work locator, but concrete work links and independent signals still match', () => {
+  const pair = [
+    {id:'switch', title:'开关', source:'glass'},
+    {id:'date-reel', title:'日期滚轮', source:'glass'},
+  ]
+  const duplicates = resources => generateQualitySignals(resources).cases.filter(item => item.kind === 'duplicate')
+  const linked = url => pair.map(item => ({...item, url}))
+  assert.deepEqual(duplicates(pair), [])
+  assert.equal(normalizeQualityResource(pair[0]).sourcePresent, true)
+  for (const address of ['https://example.org/', 'https://example.org/collection?sort=new',
+    'https://example.org/docs/components', 'https://example.org/components/all', '/components/21st',
+    'https://github.com/org/ui/?tab=readme-ov-file#overview', 'https://github.com/org/ui/tree/main/components',
+    'https://github.com/org/ui/blob/main/README.md', 'https://21st.dev/@publisher/components']) {
+    assert.deepEqual(duplicates(linked(address)), [], address)
+  }
+  for (const address of ['https://github.com/org/ui/blob/main/src/Switch.tsx',
+    'https://21st.dev/@publisher/components/date-reel', '/components/21st?item=123', '/sites?project=site-tide']) {
+    assert.deepEqual(duplicates(linked(address))[0].evidence.signals, ['url'], address)
+  }
+  assert.deepEqual(duplicates(pair.map(item => ({...item, title:'鲸落日历'})))[0].evidence.signals, ['title_exact'])
+  const capped = generateQualitySignals([
+    ...pair.map(item => ({...item, fingerprint:'aabbccddeeff'})),
+    {id:'x', title:'Aurora Dashboard'}, {id:'y', title:'Aurora Dashboard'},
+  ], {maxDuplicatePairs:1})
+  assert.equal(capped.stats.duplicates.truncated, true)
+  assert.deepEqual(capped.cases.find(item => item.kind === 'duplicate').evidence.signals, ['source_fingerprint'])
+})
+
+test('the built-in publication catalog keeps shared library credits and groups untested checks by source', () => {
+  const empty = {index:() => '[]'}
+  const resources = publication({revision:() => 1, hidden:() => new Set()}, empty, empty).liveCatalog()
+  const {cases, stats} = generateQualitySignals(resources)
+  assert.ok(resources.some(item => item.id === 'switch') && resources.some(item => item.id === 'date-reel'))
+  assert.deepEqual(stats.duplicates, {candidates:0, truncated:false, signals:0})
+  assert.equal(stats.metadataGaps.source, 0)
+  assert.equal(stats.accessibility.automatedChecks, resources.length)
+  assert.equal(stats.accessibility.failed, 0)
+  const groups = cases.filter(item => item.kind === 'accessibility')
+  assert.equal(groups.length, new Set(resources.map(item => item.source)).size)
+  for (const group of groups) {
+    assert.equal(group.severity, 'info')
+    assert.equal(group.evidence.total, resources.filter(item => item.source === group.evidence.source).length)
+    assert.ok(group.evidence.sample.length <= 8)
+  }
+  const changed = generateQualitySignals(resources.map(item =>
+    item.id === 'switch' ? {...item, a11y:{keyboard:false}} :
+      item.id === 'date-reel' ? {...item, a11y:{contrast:true}} : item))
+  assert.equal(changed.stats.accessibility.failed, 1)
+  assert.ok(changed.cases.some(item => item.targets[0] === 'switch' && item.subtype === 'keyboard' && item.severity === 'high'))
+  assert.ok(changed.cases.some(item => item.targets[0] === 'date-reel' && item.subtype === 'manual_review'))
 })
 
 test('accessibility audit is metadata-only and never claims WCAG certification', () => {
@@ -385,13 +438,63 @@ test('rescan is idempotent, preserves workflow state and flags changed evidence 
   const compile = resources.find(resource => resource.id === 'r3')
   compile.previewIssue = ''
   quality.handle('reviewer-1', {action:'scan'})
-  const inactive = allCases({quality}).items.find(item => item.kind === 'preview' && item.targets[0]?.id === 'r3')
+  assert.ok(!allCases({quality}).items.some(item => item.kind === 'preview' && item.targets[0]?.id === 'r3'))
+  const inactive = allCases({quality}, 'owner-1', 'status=archived').items.find(item => item.kind === 'preview' && item.targets[0]?.id === 'r3')
   assert.equal(inactive.active, false)
   compile.previewIssue = 'compile'
   quality.handle('reviewer-1', {action:'scan'})
   const active = allCases({quality}).items.find(item => item.id === inactive.id)
   assert.equal(active.active, true)
   assert.ok(active.version > inactive.version)
+})
+
+test('rescans archive stale candidates without losing triage, audit or notes and restore recurring signals', () => {
+  const resources = [
+    {id:'switch', title:'开关', source:'glass', url:'https://example.org/item/10'},
+    {id:'date-reel', title:'日期滚轮', source:'glass', url:'https://example.org/item/10'},
+  ]
+  const {quality, db} = harness({resources})
+  const scan = () => quality.handle('reviewer-1', {action:'scan'}).run
+  const read = query => allCases({quality}, 'owner-1', query)
+  scan()
+  const {id, version} = caseByKind(read(), 'duplicate')
+  const assigned = quality.handle('reviewer-1', {action:'assign', id, version, assignee:'reviewer-1'}).item
+  const noted = quality.handle('support-1', {action:'note', id, version:assigned.version, message:'已核对库首页'}).item
+  assert.equal(read('status=pending&kind=duplicate').total, 1)
+  for (const resource of resources) delete resource.url
+  assert.equal(scan().deactivated, 1)
+  assert.equal(scan().deactivated, 0)
+  const current = read()
+  assert.equal(current.counts.archived, 1)
+  assert.equal(current.counts.byKind.duplicate, 0)
+  assert.equal(current.counts.byStatus.assigned, 0)
+  assert.equal(current.counts.total, current.total)
+  assert.equal(current.coverage.duplicates.candidates, 0)
+  assert.equal(read('status=pending').total, current.counts.pending)
+  assert.equal(read('status=assigned').total, 0)
+  const archive = read('status=archived&kind=duplicate')
+  assert.equal(archive.total, 1)
+  assert.equal(archive.selected.id, id)
+  assert.equal(archive.selected.active, false)
+  assert.equal(archive.selected.assignee.id, 'reviewer-1')
+  assert.ok(archive.selected.version > noted.version)
+  assert.equal(read('id=' + id).selected.notes.at(-1).message, '已核对库首页')
+  assert.equal(db.prepare('SELECT count(*) AS n FROM ops.audit WHERE target=?').get(id).n, 2)
+  assert.throws(() => quality.handle('reviewer-1', {action:'resolve', id, version:archive.selected.version}),
+    error => error.status === 409)
+  for (const resource of resources) resource.fingerprint = 'same-code-hash'
+  scan()
+  const restored = read('status=pending&kind=duplicate').selected
+  assert.equal(restored.id, id)
+  assert.equal(restored.noteCount, 1)
+  assert.equal(restored.status, 'assigned')
+  assert.equal(restored.subtype, 'source_fingerprint')
+  assert.equal(read('status=archived').total, 0)
+  quality.handle('reviewer-1', {action:'resolve', id, version:restored.version})
+  assert.equal(read('status=pending&kind=duplicate').total, 0)
+  for (const resource of resources) resource.title = '鲸落日历'
+  scan()
+  assert.equal(read('status=pending&kind=duplicate').selected.reviewAgain, true)
 })
 
 test('quality input validation, cross-site guard and rate limiting protect mutations', () => {

@@ -26,7 +26,7 @@ import './tables.css'
 
 const sources = { glass: 'Liquid Glass UI', community: '社区精选', project: '原创整页', creator:'用户投稿', inspiration: '设计灵感', '21st': '21st', motionsites: 'MotionSites' }
 const headers = { users: '用户', resources: '资源', audit: '操作记录' }
-const placeholders = { users: '搜索用户名或 ID', resources: '搜索资源、作者或 ID', audit: '搜索操作人或操作内容' }
+const placeholders = { users: '搜索用户名或 UID（如 #123）', resources: '搜索资源、作者或 ID', audit: '搜索操作人或操作内容' }
 type Section = keyof typeof headers
 type Role = keyof typeof roles
 type Source = keyof typeof sources
@@ -211,11 +211,11 @@ const UserRow = memo(function UserRow({ item, account, editable, confirm, notify
   const editor = item.role === 'editor'
   const access = item.disabled ? '启用' : '停用'
   const role = editor ? '移除运营权限' : '设为运营'
-  async function copyId() {
+  async function copyUid() {
     try {
-      await navigator.clipboard.writeText(item.id)
-      notify('账号 ID 已复制')
-    } catch { notify('请在账号详情中手动复制 ID') }
+      await navigator.clipboard.writeText(String(item.uid))
+      notify('UID 已复制')
+    } catch { notify('请在账号详情中手动复制 UID') }
   }
   return <tr>
     <td><div className="ops-grid-profile">
@@ -225,10 +225,10 @@ const UserRow = memo(function UserRow({ item, account, editable, confirm, notify
           aria-haspopup="dialog" ref={trigger} onClick={() => showProfile('overview')}>
           <strong>{item.name}{item.self && <small>我</small>}</strong>
         </button>
-        <span className="ops-grid-wide ops-grid-uid" data-swan-hint={item.id}>
-          <span>ID {item.id.slice(0,6)}</span><span>收藏 {count.format(item.saved)}</span>
+        <span className="ops-grid-wide ops-grid-uid">
+          <span>UID {item.uid}</span><span>收藏 {count.format(item.saved)}</span>
         </span>
-        <span className="ops-grid-short">{roles[item.role]} · 收藏 {count.format(item.saved)}</span>
+        <span className="ops-grid-short">UID {item.uid} · {roles[item.role]} · 收藏 {count.format(item.saved)}</span>
         {profile&&<MemberAccount account={account} item={item} start={profile} avatar={<Identity name={item.name}/>}
           close={()=>showProfile(undefined)} focus={()=>trigger.current}/>}
       </div>
@@ -254,7 +254,7 @@ const UserRow = memo(function UserRow({ item, account, editable, confirm, notify
         <GlassDropdownMenuContent align="end" className="ops-grid-row-menu">
           <GlassDropdownMenuItem onSelect={() => showProfile('overview')}><HugeiconsIcon icon={UserIcon}/>用户详情</GlassDropdownMenuItem>
           {editable&&item.role!=='owner'&&!item.self&&!item.disabled&&<GlassDropdownMenuItem onSelect={() => showProfile('security')}><HugeiconsIcon icon={Shield01Icon}/>重置密码</GlassDropdownMenuItem>}
-          <GlassDropdownMenuItem onSelect={copyId}><HugeiconsIcon icon={Copy01Icon}/>复制 ID</GlassDropdownMenuItem>
+          <GlassDropdownMenuItem onSelect={copyUid}><HugeiconsIcon icon={Copy01Icon}/>复制 UID</GlassDropdownMenuItem>
           {editable && item.role !== 'owner' && !item.self && <GlassDropdownMenuItem onSelect={() => confirm({
             action: role, target: item.name, caution: editor, data: {id: item.id, role: editor ? 'user' : 'editor'},
             note: editor ? '原登录将失效，重新登录后无法进入运营后台。' : '原登录将失效，重新登录后可查看统计与操作日志，管理资源上下架。',

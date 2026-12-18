@@ -79,7 +79,7 @@ export function openPlatform(options,hooks) {
     if(path==='/api/admin/today')return center.today(actor,body)
     if(path==='/api/admin/readiness')return center.readiness(actor,body)
     if(path==='/api/admin/features')return editorial.manage(actor,body)
-    if(path==='/api/admin/badges')return social.badges(actor,body)
+    if(path==='/api/admin/badges')return social.badges(actor,body,params)
     if(path==='/api/admin/cases')return cases.review(actor,body)
     if(path==='/api/admin/curate')return editor.handle(actor,body,params,member)
     if(path==='/api/admin/delivery')return life.configure(actor,body,member)

@@ -6,6 +6,8 @@ import { previewScroll } from './preview-scroll.mjs'
 function observePreview(site, tile, fallback) {
   const root = document.documentElement
   let fit = true
+  let embedded = false
+  let engaged = false
   let timer
   let sent = false
   let scaled = false
@@ -73,13 +75,36 @@ function observePreview(site, tile, fallback) {
     timer = setTimeout(()=>{timer=0;layout()},90)
   }
   addEventListener('message', event=>{
-    if (event.source!==parent || !['swan:fit','swan:natural'].includes(event.data)) return
+    if (event.source!==parent) return
+    if (event.data==='swan:embedded') { embedded=true; return }
+    if (event.data==='swan:fullscreen') { embedded=false; engaged=false; return }
+    if (event.data==='swan:leave') { engaged=false; return }
+    if (!['swan:fit','swan:natural'].includes(event.data)) return
     fit=event.data==='swan:fit'
     // A cached frame can finish before the host attaches its message listener.
     if (site && sent) parent.postMessage('swan:ready','*')
     if (scrolling && !tile && fit) parent.postMessage('swan:flow','*')
     layout()
   })
+  // A passing mouse wheel should scroll the page, not a demo underneath it.
+  // Leave native scrolling/chaining intact once the visitor interacts inside.
+  if (!tile) {
+    document.addEventListener('pointerdown', event=>{
+      if (!embedded || event.pointerType==='touch' || !event.isTrusted) return
+      engaged=true
+      parent.postMessage('swan:engaged','*')
+    },true)
+    document.addEventListener('mouseleave',()=>{engaged=false})
+    document.addEventListener('wheel', event=>{
+      if (!embedded || engaged || !event.isTrusted || !event.cancelable ||
+          event.ctrlKey || event.metaKey || event.shiftKey ||
+          !event.deltaY || Math.abs(event.deltaX)>=Math.abs(event.deltaY)) return
+      const scale=event.deltaMode===1 ? 16 : event.deltaMode===2 ? innerHeight : 1
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      parent.postMessage({type:'swan:wheel',deltaY:event.deltaY*scale},'*')
+    },{passive:false,capture:true})
+  }
   document.addEventListener('error',event=>{
     const el=event.target
     if (!(el instanceof HTMLImageElement || el instanceof HTMLMediaElement)) return
@@ -90,6 +115,16 @@ function observePreview(site, tile, fallback) {
     el.src=alternate
     event.stopImmediatePropagation()
   },true)
+  // Notify the parent on the first painted layout. Slow deferred scripts,
+  // fonts and media may still be pending when the page is already visible.
+  if (site && !tile && typeof requestAnimationFrame === 'function') {
+    const firstPaint = () => {
+      if (sent) return
+      if (document.body?.querySelector('main,section,header,h1,canvas,svg,video,img,nav,button,p')) layout()
+      if (!sent && document.readyState === 'loading') requestAnimationFrame(firstPaint)
+    }
+    requestAnimationFrame(firstPaint)
+  }
   addEventListener('resize',queue)
   document.addEventListener('load',queue,true)
   document.addEventListener('DOMContentLoaded',()=>{

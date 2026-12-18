@@ -21,6 +21,8 @@ const copy={
   private:'对话仅你和运营人员可见。回复会出现在消息中心。|Only you and staff can see this conversation. Replies appear in your inbox.|본인과 운영진만 볼 수 있습니다. 답변은 알림으로 받습니다.|会話は本人と運営者だけが閲覧できます。返信はお知らせに届きます。|Bu görüşmeyi yalnızca siz ve ekip görebilir. Yanıtlar gelen kutusunda görünür.',
   review:'只推荐可公开访问的原始链接。采纳后，名称与链接将进入编辑候选池，审核后才会公开。|Share the original public link. Accepted titles and links go to editors for review before publication.|원본 공개 링크만 추천하세요. 채택된 이름과 링크는 편집 검토 후 공개됩니다.|公開された元のリンクのみ推薦してください。採用された名前とリンクは編集審査後に公開されます。|Yalnızca özgün, açık bağlantılar önerin. Başlıklar ve bağlantılar yayımdan önce incelenir.',
   send:'提交反馈|Send feedback|의견 보내기|送信する|Gönder',
+  sent:'反馈已提交|Feedback sent|의견을 보냈습니다|送信しました|Geri bildirim gönderildi',
+  detach:'移除关联资源|Remove resource|연결된 자료 삭제|関連リソースを外す|Bağlantılı kaynağı kaldır',
   suggest:'提交推荐|Send recommendation|추천 보내기|推薦を送る|Öneriyi gönder',
   new:'写反馈|New feedback|의견 쓰기|新しく送る|Yeni bildirim',
   thread:'我的反馈|My feedback|내 의견|送った内容|Bildirimlerim',

@@ -44,6 +44,9 @@ export function localize(pages: DocPage[], releases: Release[]) {
   for (const locale of Object.keys(translations) as Language[]) {
     const catalog = translations[locale]
     for (const page of pages) fill(page.slug, strings(page), catalog.docs[page.slug], locale)
-    for (const r of releases) fill(r.version, [r.title, ...r.changes.map(c => c.text)], catalog.releases[r.version], locale)
+    for (const r of releases) {
+      const key = r.version ?? r.anchor
+      fill(key, [r.title, ...r.changes.map(c => c.text)], catalog.releases[key], locale)
+    }
   }
 }

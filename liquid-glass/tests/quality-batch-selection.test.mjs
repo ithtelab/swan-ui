@@ -63,6 +63,8 @@ function makePageData({
       rowCount: total,
       total,
       active: total,
+      pending: total,
+      archived: 0,
       unavailable: 0,
       reviewAgain: 0,
       byStatus: { open: total, assigned: 0, deferred: 0, resolved: 0 },
@@ -567,8 +569,8 @@ test('场景 3：整页移除（41 条复现：详情在第 1 行、选第 2 行
 
 test('场景 4：切换筛选与翻页后清空陈旧项，绝不携带旧页选择或扩大到新行', () => {
   const all24 = Array.from({ length: 24 }, (_, i) => makeItem(i + 1, {
-    status: i % 2 === 0 ? 'open' : 'resolved',
-    statusLabel: i % 2 === 0 ? '待处理' : '已解决',
+    status: i % 2 === 0 ? 'open' : 'assigned',
+    statusLabel: i % 2 === 0 ? '待处理' : '已指派',
   }))
 
   const view = createHarness({
@@ -576,7 +578,9 @@ test('场景 4：切换筛选与翻页后清空陈旧项，绝不携带旧页选
       const status = params.get('status') || 'all'
       const page = Number(params.get('page') || 1)
       const size = Number(params.get('size') || 12)
-      const filtered = status === 'all' ? all24 : all24.filter(item => item.status === status)
+      const filtered = status === 'all' ? all24 : all24.filter(item => status === 'pending'
+        ? item.active && (['open','assigned'].includes(item.status) || item.reviewAgain)
+        : item.status === status)
       const slice = filtered.slice((page - 1) * size, page * size)
       return makePageData({ items: slice, total: filtered.length, page, size })
     },
@@ -604,7 +608,7 @@ test('场景 4：切换筛选与翻页后清空陈旧项，绝不携带旧页选
   assert.equal(view.batchSection(), null)
   assert.equal(view.rowCheckbox('质量事项 02').checked, false)
 
-  // 重新勾选后切换状态筛选（all -> open）：陈旧项清空且新筛选页无误勾选
+  // 重新勾选后切换状态筛选（pending -> open）：陈旧项清空且新筛选页无误勾选
   view.rowCheckbox('质量事项 01').onChange({ target: { checked: true } })
   view.render()
   view.rowCheckbox('质量事项 02').onChange({ target: { checked: true } })
@@ -947,12 +951,12 @@ test('场景 8：全部所选行与当前动作冲突时禁用提交并给出可
   assert.equal(view.batchSubmitButton().disabled, true)
   assert.ok(textOf(view.byId('oq-batch-scope-hint')).includes('仅待处理或已指派的活跃事项可暂缓'))
 
-  // resolve: status∈{open,assigned,deferred}（不要求 active）-> 二者均可
+  // resolve: 已归档的事项只能补充备注
   view.batchModeSelect().onValueChange('resolve')
   view.render()
-  assert.equal(textOf(view.batchSubmitButton()), '应用到 2 项')
+  assert.equal(textOf(view.batchSubmitButton()), '应用到 1 项')
   assert.equal(view.batchSubmitButton().disabled, false)
-  assert.equal(view.byId('oq-batch-scope-hint'), null)
+  assert.match(textOf(view.byId('oq-batch-scope-hint')), /已归档的事项只能添加备注/)
 
   // reopen: 仅 status==='resolved' -> 二者均不可
   view.batchModeSelect().onValueChange('reopen')
@@ -960,4 +964,66 @@ test('场景 8：全部所选行与当前动作冲突时禁用提交并给出可
   assert.equal(textOf(view.batchSubmitButton()), '应用到 0 项')
   assert.equal(view.batchSubmitButton().disabled, true)
   assert.ok(textOf(view.byId('oq-batch-scope-hint')).includes('仅已解决事项可重新打开'))
+})
+
+test('待检查页展示原因和下一步，重新检查后重置筛选、旧详情与批量选择', async () => {
+  const work = { id:'demo-id', title:'作品示例', path:'/demo' }
+  const item = makeItem(1, {
+    title:'缺少许可信息 · 示例库', targets:[work],
+    evidence:{field:'license', total:7, sample:[work]},
+  })
+  const next = makeItem(2, {
+    title:'可访问性待复核 · 示例库', kind:'accessibility', severity:'info',
+    evidence:{scope:'aggregate', total:8, sample:[]},
+  })
+  let items = [item, next]
+  let status
+  const view = createHarness({
+    resolveQueue(params,{isDetail}) {
+      if (!isDetail) status = params.get('status')
+      return makePageData({items})
+    },
+    async onApi() { items = [next, item] },
+  })
+  assert.equal(status, 'pending')
+  assert.equal(view.byId('oq-extra').hidden, true)
+  assert.equal(view.byId('oq-coverage').hidden, true)
+  const header = () => textOf(view.find(node=>node.className==='oq-detail-head'))
+  assert.match(header(), /核对许可.*原因.*7 件作品没有标明使用许可.*下一步.*授权范围/)
+  assert.doesNotMatch(header(), /版本|demo-id|q-01/)
+  view.find(node=>node['aria-label']==='快速状态筛选').onValueChange('all')
+  view.render()
+  view.selectAllInput().onChange({target:{checked:true}})
+  view.render()
+  assert.ok(view.batchSection())
+  view.find(node=>node.tag==='button'&&textOf(node)==='重新检查').onClick()
+  await view.flushAsync()
+  assert.deepEqual(view.requests.map(({body})=>body), [{action:'scan'}])
+  assert.equal(status, 'pending')
+  assert.equal(view.batchSection(), null)
+  assert.match(header(), /8 件作品还没有人工检查记录/)
+})
+
+test('已归档的记录只能备注，权限不足时隐藏批量和单项操作', () => {
+  const archived = makeItem(1,{active:false, status:'resolved',statusLabel:'已解决'})
+  let note = true
+  const view = createHarness({
+    resolveQueue(params) {
+      return makePageData({items:params.get('status')==='archived'?[archived]:[],note})
+    },
+  })
+  view.find(node=>node['aria-label']==='事项状态').onValueChange('archived')
+  view.render()
+  const canWrite = () => view.find(node=>node.tag==='button'&&textOf(node)==='写备注')
+  assert.ok(canWrite())
+  assert.equal(view.find(node=>node.tag==='button'&&textOf(node)==='重新打开'),undefined)
+  view.selectAllInput().onChange({target:{checked:true}})
+  view.render()
+  assert.equal(view.batchModeSelect(),null)
+  assert.equal(view.batchInput()['aria-label'],'批量备注')
+  note = false
+  view.triggerRefresh()
+  assert.equal(view.batchSection(),null)
+  assert.equal(view.selectAllInput(),null)
+  assert.equal(canWrite(),undefined)
 })

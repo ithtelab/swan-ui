@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  Globe02Icon, ArrowUpRight01Icon, ArrowDown01Icon, Settings01Icon, Moon02Icon, Sun01Icon,
+  Globe02Icon, ArrowDown01Icon, Settings01Icon, Moon02Icon, Sun01Icon,
   UserGroupIcon, GridViewIcon, ChartLineData01Icon, Layers01Icon, Logout01Icon,
   Clock01Icon, RefreshIcon, Menu01Icon, Cancel01Icon, CheckmarkCircle02Icon,
   FileValidationIcon, ShieldUserIcon,
 } from '@hugeicons/core-free-icons'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { SwanArtwork } from '../swan/Artwork'
 import { turnTheme, useTheme, warmTheme } from '../theme'
 import { opsFetch, readOpsResponse, request } from './api'
+import { humanCheck, verificationFailed } from '../human-check'
 import { createOpsSession, type AdminUser as User, type AdminView } from './session-state'
 import { Analytics } from './analytics'
 import { SitePreview } from './preview'
@@ -57,7 +58,7 @@ const pages = {
   review: ['投稿审核', CheckmarkCircle02Icon, '核对原创、二创与全球收录的署名和许可，处理作品举报。'],
   manage: ['平台运营', Globe02Icon, '发现全球设计，维护编辑精选，处理认证与版权申诉。'],
   resources: ['资源管理', Layers01Icon, '管理组件、网站案例与设计灵感在前台和 AI 目录中的展示。'],
-  quality: ['内容质量', FileValidationIcon, '核对重复候选、来源许可、预览异常和人工可访问性记录。'],
+  quality: ['内容质量', FileValidationIcon, '先看提示，再打开作品核对。检查不会自动下架作品。'],
   roles: ['角色权限', ShieldUserIcon, '查看团队职责、本人权限和最小权限矩阵。'],
   users: ['用户管理', UserGroupIcon, '查看账户状态，分配运营权限或暂停账户访问。'],
   audit: ['操作记录', Clock01Icon, '查看运营人员对账号、资源和网站配置的修改。'],
@@ -94,12 +95,18 @@ const queryPage = () => {
 }
 
 type Session = {user:User|null}
-async function post(path:string, body:object, account?:string):Promise<Session> {
+async function post(path:string, body:object, account?:string, signal?:AbortSignal):Promise<Session> {
+  if (path === '/api/login') {
+    const proof = await humanCheck('zh', signal ?? new AbortController().signal, 'admin')
+    signal?.throwIfAborted()
+    body = {...body, proof}
+  }
   const response = await opsFetch(path, {
-    method:'POST', mode:'same-origin', redirect:'error',
+    method:'POST', mode:'same-origin', redirect:'error', signal,
     headers:{'Content-Type':'application/json', ...(account?{'X-Swan-Account':account}:{})}, body:JSON.stringify(body),
   })
   if (path === '/api/logout' && response.status === 401) return { user:null }
+  if (response.headers.get('X-Swan-Human-Check') === 'failed') throw new Error(verificationFailed.zh)
   return readOpsResponse<Session>(response, '请稍后重试')
 }
 function Brand() {
@@ -108,22 +115,29 @@ function Brand() {
 function Gate({demo,user,expired,enter}:{demo:boolean;user:User|null;expired?:boolean;enter:(u:User|null)=>void}) {
   const [error,setError] = useState('')
   const [pending,setPending] = useState(false)
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => () => active.current?.abort(), [])
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (pending) return
+    if (active.current) return
+    const job = active.current = new AbortController()
     setPending(true)
     setError('')
     const fields = new FormData(e.currentTarget)
     try {
-      const result = user&&!demo ? await post('/api/logout',{},user.id) : await post('/api/login',demo ? {
+      const result = user&&!demo ? await post('/api/logout',{},user.id,job.signal) : await post('/api/login',demo ? {
         preview:'operator',
       } : {
         name:fields.get('username'), password:fields.get('password'), portal:'admin',
-      })
+      },undefined,job.signal)
+      if (job.signal.aborted) return
       if (!result || !Object.hasOwn(result,'user')) throw new Error('请从网站首页登录并完成账号验证。')
       enter(result.user)
-    } catch (err) { setError((err as Error).message) }
-    finally { setPending(false) }
+    } catch (err) { if (!job.signal.aborted) setError((err as Error).message) }
+    finally {
+      active.current = null
+      if (!job.signal.aborted) setPending(false)
+    }
   }
   return <main className="ops-gate">
     <svg className="op-stream" viewBox="0 0 1440 580" preserveAspectRatio="none" aria-hidden>
@@ -149,30 +163,38 @@ function Gate({demo,user,expired,enter}:{demo:boolean;user:User|null;expired?:bo
   </main>
 }
 
-type Settings = { registration:boolean; inviteOnly?:boolean; analytics:boolean; announcement:string }
+type HumanMethod = 'silent'|'image'
+type Settings = { registration:boolean; inviteOnly?:boolean; humanMode?:'off'|HumanMethod; analytics:boolean; announcement:string }
 function Configuration({account,refresh,onSaved,notify}:{account:string; refresh:number; onSaved:()=>void; notify:(text:string)=>void}) {
   const [theme] = useTheme()
   const [saved,save] = useState<Settings>()
   const [form,set] = useState<Settings>()
+  const lastMethod = useRef<HumanMethod>('silent')
   const [error,fail] = useState('')
   const [pending,lock] = useState(false)
+  function restore(settings?:Settings) {
+    lastMethod.current = settings?.humanMode==='image'?'image':'silent'
+    set(settings)
+    fail('')
+  }
   useEffect(()=>{
     let here = true
     request<Settings>('/api/admin/settings').then(data=>{
-      if (here) {set(data);save(data);fail('')}
+      if (here) {restore(data);save(data)}
     }).catch(err=>{if (here) fail(err.message)})
     return ()=>{ here=false }
   },[refresh])
   const changed = !!form && !!saved && (form.registration!==saved.registration || !!form.inviteOnly!==!!saved.inviteOnly ||
-    form.announcement!==saved.announcement || form.analytics!==saved.analytics)
+    form.humanMode!==saved.humanMode || form.announcement!==saved.announcement || form.analytics!==saved.analytics)
   async function submit(e:FormEvent) {
     e.preventDefault()
     if (!form || !changed || pending) return
     lock(true)
     try {
       const settings = await request<Settings>('/api/admin/settings',{...form,
+        previousHumanMode:saved?.humanMode,
         previousMode:saved?.inviteOnly?'invite':saved?.registration?'open':'closed'},account)
-      set(settings);save(settings);fail('');notify('网站配置已保存');onSaved()
+      restore(settings);save(settings);notify('网站配置已保存');onSaved()
     } catch (err) {fail((err as Error).message)}
     finally {lock(false)}
   }
@@ -190,6 +212,20 @@ function Configuration({account,refresh,onSaved,notify}:{account:string; refresh
           <p className="iv-note" role="status">保存配置后可生成邀请码。在生成前，访客只能浏览或登录已有账号。</p>)}
       </div>}
       {saved?.inviteOnly&&!form.inviteOnly&&<p className="iv-note" role="status">保存将撤回全部剩余邀请码。{form.registration?'所有访客均可注册。':'新用户将无法注册。'}</p>}
+      {form.humanMode!==undefined&&<div className="ops-switch">
+        <Switch checked={form.humanMode!=='off'} disabled={pending} label="人机验证" labelSide="left" theme={theme}
+          onChange={enabled=>set({...form,humanMode:enabled?lastMethod.current:'off'})}
+          description="用于网站和后台登录，以及注册、找回密码时发送邮箱验证码。提交注册时无需重复验证。"/>
+        <div className="ops-human">
+          {form.humanMode!=='off'&&<div inert={pending}>
+            <GlassTabs<HumanMethod> size="sm" aria-label="人机验证方式" value={form.humanMode}
+              options={[{value:'silent',label:'无感验证'},{value:'image',label:'图片验证码'}]}
+              onValueChange={humanMode=>{lastMethod.current=humanMode;set({...form,humanMode})}}/>
+          </div>}
+          <p role="status">{form.humanMode==='off'?'关闭后仍保留邮箱验证码和请求频率限制。':
+            form.humanMode==='silent'?'浏览器自动完成校验，无法保证操作者是真人。':'用户需要输入图片中的验证码。'}</p>
+        </div>
+      </div>}
       <div className="ops-switch"><Switch checked={form.analytics} disabled={pending} label="匿名访问统计" labelSide="left" theme={theme} onChange={analytics=>set({...form,analytics})}
         description="汇总浏览、屏幕类型、搜索结果和使用动作，保留 90 天。关闭后停止新增记录。"/></div>
     </section>
@@ -204,7 +240,7 @@ function Configuration({account,refresh,onSaved,notify}:{account:string; refresh
     <SitePreview announcement={form.announcement.trim()} changed={changed} />
     {error && <p role="alert">{error}</p>}
     <div className="ops-actions">
-      <GlassButton size="sm" type="button" disabled={!changed||pending} onClick={()=>set(saved)}>放弃修改</GlassButton>
+      <GlassButton size="sm" type="button" disabled={!changed||pending} onClick={()=>restore(saved)}>放弃修改</GlassButton>
       <GlassButton size="sm" type="submit" material="tinted" disabled={!changed||pending}>{pending?'保存中…':'保存配置'}</GlassButton>
     </div>
   </form>
@@ -334,14 +370,11 @@ function Dashboard({user,demo,exit,recheck,denied}:{
             </GlassButtonGroupItem>
           </GlassButtonGroup>
           <GlassDropdownMenu tempo="quick">
-            <GlassDropdownMenuTrigger className="ops-profile" aria-label="账号与网站">
+            <GlassDropdownMenuTrigger className="ops-profile" aria-label="账号菜单">
               <Identity name={user.name}/><span className="ops-profile-name">{user.name}</span><HugeiconsIcon icon={ArrowDown01Icon} size={14}/>
             </GlassDropdownMenuTrigger>
             <GlassDropdownMenuContent align="end" className="ops-profile-menu">
               <div><strong>{user.name}</strong><span>{roleLabel(user)}</span></div>
-              <GlassDropdownMenuItem onSelect={()=>window.open('/','_blank','noopener,noreferrer')}>
-                <HugeiconsIcon icon={ArrowUpRight01Icon} size={16}/>访问网站
-              </GlassDropdownMenuItem>
               {demo&&<GlassDropdownMenuItem onSelect={()=>{
                 void post('/api/login',{preview:'creator'}).then(()=>location.assign('/dashboard#stats')).catch(()=>notify('切换失败，请重试'))
               }}>体验创作者工作台</GlassDropdownMenuItem>}
@@ -358,7 +391,6 @@ function Dashboard({user,demo,exit,recheck,denied}:{
         {denied && <p className="pm-issue" role="alert">{denied}</p>}
         {!analytic && page!=='manage' && <div className="ops-heading">
           <div><h1>{pages[page][0]}</h1><p>{pages[page][2]}</p></div>
-          <GlassButton asChild size="sm" icon={<HugeiconsIcon icon={ArrowUpRight01Icon} size={15}/>}><a href="/" target="_blank" rel="noreferrer">访问网站</a></GlassButton>
         </div>}
         {analytic ? <Analytics days={days} period={period} detail={page==='analytics'} refresh={refresh} owner={owner} permissions={permissions}/> :
           page==='review'?<Review account={user.id} owner={owner} canDecide={can(user,'review.decide')} refresh={refresh} changed={changed} notify={notify}/>:

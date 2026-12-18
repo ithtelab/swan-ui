@@ -15,9 +15,12 @@ liquid-glass/scripts/workspace.tsx
 !liquid-glass/public/_redirects
 !liquid-glass/public/changelog.md
 !liquid-glass/public/*/changelog.md
+!liquid-glass/public/liquid-glass-changelog.md
+!liquid-glass/public/*/liquid-glass-changelog.md
 !liquid-glass/public/apple-touch-icon.png
 !liquid-glass/public/favicon.*
 !liquid-glass/public/fonts/**
+!liquid-glass/public/contributors/*.webp
 !liquid-glass/public/LICENSE.txt
 !liquid-glass/public/swan.svg
 !liquid-glass/upstream.json
@@ -29,6 +32,7 @@ liquid-glass/scripts/workspace.tsx
 !prototype/roadmap.json
 !prototype/tests/*.test.mjs
 !prototype/tests/ai-publication-fixture.mjs
+!prototype/tests/signup-mailbox.mjs
 !prototype/src/*.mjs
 !prototype/src/*.py
 !prototype/src/preview-*.jsx

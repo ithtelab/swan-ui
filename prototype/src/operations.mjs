@@ -62,7 +62,7 @@ function attach(db, file) {
   `))
 }
 
-export function openOperations({db, file, check = requireCondition, hooks={}}) {
+export function openOperations({db, file, check = requireCondition, hooks={}, localGate=false}) {
   attach(db, file)
   const profile = db.prepare('SELECT role,disabled FROM ops.people WHERE id=?')
   const account = db.prepare('SELECT id,name FROM main.accounts WHERE id=?')
@@ -71,6 +71,16 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
     'ON CONFLICT(id) DO UPDATE SET role=excluded.role,disabled=excluded.disabled')
   const login = db.prepare('INSERT INTO ops.people(id,created,lastLogin) VALUES(?,?,?) ' +
     'ON CONFLICT(id) DO UPDATE SET lastLogin=excluded.lastLogin')
+  // Keep the verification setting private to the owner configuration screen.
+  const methods = new Map([['off','关闭'],['silent','无感验证'],['image','图片验证码']])
+  if (localGate) db.exec('CREATE TABLE IF NOT EXISTS ops.preferences (name TEXT PRIMARY KEY, settings TEXT NOT NULL) STRICT')
+  const getHuman = localGate && db.prepare("SELECT settings FROM ops.preferences WHERE name='humanMode'")
+  function humanMode() {
+    if (!localGate) return undefined
+    const stored = getHuman.get()?.settings
+    return stored === '"silent"' ? 'silent' : stored === '"off"' ? 'off' : 'image'
+  }
+  const ownerConfig = () => ({...config(), ...localGate && {humanMode:humanMode()}})
   const getConfig = db.prepare('SELECT registration,analytics,announcement FROM ops.settings WHERE id=1')
   const getRevision = db.prepare('SELECT revision FROM ops.settings WHERE id=1')
   const hiddenRows = db.prepare('SELECT id FROM ops.hidden')
@@ -131,16 +141,45 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
     }
     // Only fixed sort expressions enter SQL. All user-provided values are bound.
     const order = fallback => one('order',['asc','desc'],fallback) === 'asc' ? 'ASC' : 'DESC'
-    function query(fields, from, terms, values, sort) {
+    function query(fields, from, terms, values, sort, sortValues = []) {
       const base = from + (terms.length ? ' WHERE ' + terms.join(' AND ') : '')
       const total = db.prepare('SELECT count(*) AS n ' + base).get(...values).n
       return paginate(total, offset => db.prepare('SELECT ' + fields + ' ' + base +
-        ' ORDER BY ' + sort + ' LIMIT ? OFFSET ?').all(...values,size,offset))
+        ' ORDER BY ' + sort + ' LIMIT ? OFFSET ?').all(...values,...sortValues,size,offset))
     }
     return {one, q, size, order, paginate, query}
   }
 
   const members = 'FROM main.accounts a LEFT JOIN ops.people p ON p.id=a.id'
+  // Standalone operations tools may open a pre-migration database.
+  const numbered = !!db.prepare("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='member_numbers'").get()
+  const memberSource = {
+    from: members + (numbered ? ' LEFT JOIN main.member_numbers n ON n.account=a.id' : ''),
+    uid: numbered ? 'n.uid,' : '',
+    search(q, directory = false) {
+      const alias = directory ? 'dir' : 'a'
+      const uid = directory ? 'dir.uid' : 'n.uid'
+      const terms = [], values = [], sortValues = []
+      let priority = ''
+      const number = numbered && /^(uid[\s:]+|#\s*)?(\d+)$/.exec(q)
+      if (number) {
+        // Bare digits can also be a login. Never match arbitrary UUID digits.
+        if (number[1]) {
+          terms.push(uid + '=?')
+          values.push(number[2])
+        } else {
+          terms.push(`(${uid}=? OR instr(${alias}.login,?))`)
+          values.push(q,q)
+          priority = uid + '=? DESC, '
+          sortValues.push(q)
+        }
+      } else if (q) {
+        terms.push(`(instr(${alias}.login,?) OR instr(${alias}.id,?))`)
+        values.push(q,q)
+      }
+      return {terms,values,priority,sortValues}
+    },
+  }
   function users(params, actor) {
     if(params.get('view')==='accounts'&&hooks.memberDirectory)return hooks.memberDirectory(params,actor,filters(params))
     const {q, one, query, order} = filters(params)
@@ -149,13 +188,12 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
     const sort = one('sort',['name','created','lastLogin'],'created')
     const column = {name:'a.login',created:'p.created',lastLogin:'p.lastLogin'}[sort]
     const direction = order(sort === 'name' ? 'asc' : 'desc')
-    const terms = [], values = []
-    if (q) { terms.push('(instr(a.login,?) OR instr(a.id,?))'); values.push(q,q) }
+    const {terms,values,priority,sortValues} = memberSource.search(q)
     if (status) { terms.push('coalesce(p.disabled,0)=?'); values.push(Number(status === 'disabled')) }
     if (group) { terms.push("coalesce(p.role,'user')=?"); values.push(group) }
-    const result = query("a.id,a.name,coalesce(p.role,'user') AS role,p.disabled,p.created,p.lastLogin," +
-      "coalesce(json_array_length(a.state,'$.saved'),0) AS saved", members, terms, values,
-      column + ' ' + direction + ' NULLS LAST, a.rowid DESC')
+    const result = query(memberSource.uid + "a.id,a.name,coalesce(p.role,'user') AS role,p.disabled,p.created,p.lastLogin," +
+      "coalesce(json_array_length(a.state,'$.saved'),0) AS saved", memberSource.from, terms, values,
+      priority + column + ' ' + direction + ' NULLS LAST, a.rowid DESC', sortValues)
     result.items = result.items.map(row => ({...row, disabled:!!row.disabled, self:actor.id === row.id}))
     return result
   }
@@ -245,7 +283,7 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
 
   function updateConfig(actor, data) {
     const {registration,analytics,announcement,inviteOnly=false,previousMode} = data
-    check(Object.keys(data).every(key=>['registration','analytics','announcement','inviteOnly','previousMode'].includes(key)) &&
+    check(Object.keys(data).every(key=>['registration','analytics','announcement','inviteOnly','previousMode', ...localGate ? ['humanMode','previousHumanMode'] : []].includes(key)) &&
       typeof registration === 'boolean' && typeof inviteOnly==='boolean' && (!inviteOnly || registration) && typeof analytics === 'boolean' &&
       typeof announcement === 'string' && [...announcement].length <= 160 &&
       !/[\x00-\x08\x0b-\x1f\x7f]/.test(announcement), '请确认两个开关状态，公告最长 160 字', 400)
@@ -254,6 +292,16 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
     if (previousMode!==undefined || old.inviteOnly || inviteOnly)
       check(mode===previousMode,'注册方式已变化，请刷新后再保存。',409)
     const changes = []
+    if (localGate && data.humanMode !== undefined) {
+      check(methods.has(data.humanMode),'请选择有效的人机验证方式。',400)
+      const current = humanMode()
+      check(data.previousHumanMode === current,'人机验证配置已变化，请刷新后再保存。',409)
+      if (current !== data.humanMode) {
+        db.prepare("INSERT OR REPLACE INTO ops.preferences(name,settings) VALUES ('humanMode',?)")
+          .run(JSON.stringify(data.humanMode))
+        changes.push('人机验证改为' + methods.get(data.humanMode))
+      }
+    }
     if (registration !== old.registration || inviteOnly !== !!old.inviteOnly) {
       changes.push(inviteOnly?'仅限邀请注册':registration?'开放注册':'暂停注册')
       if (old.inviteOnly) changes.push('已撤回剩余邀请')
@@ -266,7 +314,7 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
         .run(Number(registration&&!inviteOnly),Number(analytics),announcement.trim())
       audit(actor, '更新网站配置', '网站配置', changes.join('、'))
     }
-    return config()
+    return ownerConfig()
   }
 
   function handle({path,method,actor,params = new URLSearchParams(),data,catalog,stats,authorize}) {
@@ -287,7 +335,7 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
         if (name === 'users') return users(params,by)
         if (name === 'resources') return resources(params,catalog)
         if (name === 'audit') return history(params)
-        return config()
+        return ownerConfig()
       }
       check(method === 'PATCH' && ['users','resources','settings','invitations'].includes(name), '不支持此请求方式', 405)
       check(data && typeof data === 'object' && !Array.isArray(data), '请输入有效的修改内容', 400)
@@ -301,7 +349,7 @@ export function openOperations({db, file, check = requireCondition, hooks={}}) {
     return method === 'PATCH' ? transaction(db,run) : run()
   }
 
-  return {role,disabled,signIn,config,hidden,revision,handle,bootstrap,admit,invitationSeats:invites.seats}
+  return {role,disabled,signIn,config,humanMode,hidden,revision,handle,bootstrap,admit,memberSource,invitationSeats:invites.seats}
 }
 
 function requireNew(path) {

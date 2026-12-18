@@ -153,7 +153,7 @@ function swanIndex(reader?: Locale, full = false) {
     '',
     '- [AI integration](/docs/ai) · [中文](/docs/ai.md) · [English](/en/docs/ai.md) · [한국어](/ko/docs/ai.md) · [日本語](/ja/docs/ai.md) · [Türkçe](/tr/docs/ai.md)',
     '- [Available sources and counts](/api/ai/overview) · [Search example](/api/ai/search?q=button&source=glass&locale=en) · [Item example](/api/ai/item?id=button&locale=en)',
-    '- [Full integration guide and Liquid Glass UI documentation](/llms-full.txt) · [Changelog](/en/changelog.md)',
+    '- [Full integration guide and Liquid Glass UI documentation](/llms-full.txt) · [Swan UI changelog](/en/changelog.md) · [Liquid Glass UI changelog](/en/liquid-glass-changelog.md)',
     '',
     '## Sources',
     '',
@@ -220,15 +220,19 @@ function llmsFull(reader?: Locale): string {
 }
 
 /** Match the public timeline. The only displayed versions belong to Liquid Glass UI. */
-function changelogToMarkdown(locale: Locale): string {
+export function changelogToMarkdown(locale: Locale, source: 'site' | 'glass'): string {
   const t = UI[locale].changelog
-  const lines = ['# ' + t.title, '', t.description, '']
-  for (const group of changelogGroups(RELEASES)) {
+  const lines = ['# ' + t.title, '']
+  if (source === 'glass') lines.push(`[${GLASS_PROJECT}](${REPO_URL}) · © ${GLASS_AUTHOR} · MIT`, '')
+  for (const group of changelogGroups(RELEASES.filter(r => r.source === source))) {
     const site = group.source === 'site'
     lines.push(`## ${site ? brand(locale) : GLASS_PROJECT} · ${group.label}`, '')
     for (const r of group.releases) {
-      if (site) lines.push(`### ${r.title[locale]}`, '')
-      else lines.push(`### v${r.version} — ${r.date}`, '', r.title[locale], '')
+      if (site) {
+        lines.push(`### ${r.title[locale]}`, '', ...r.changes.map(c => c.text[locale]), '')
+        continue
+      }
+      lines.push(`### v${r.version} — ${r.date}`, '', r.title[locale], '')
       for (const k of CHANGE_KINDS) {
         const items = r.changes.filter((c) => c.kind === k)
         if (!items.length) continue
@@ -252,7 +256,10 @@ export function generateAiFiles() {
     write(`public/ai-text/${locale}/index.md`, llmsIndex(locale))
     write(`public/ai-text/${locale}/full.md`, llmsFull(locale))
   }
-  for (const locale of LOCALES) write(`public${localizedPath('/changelog', locale)}.md`, changelogToMarkdown(locale))
+  for (const locale of LOCALES) {
+    write(`public${localizedPath('/changelog', locale)}.md`, changelogToMarkdown(locale, 'site'))
+    write(`public${localizedPath('/liquid-glass-changelog', locale)}.md`, changelogToMarkdown(locale, 'glass'))
+  }
   write('public/llms.txt', llmsIndex())
   write('public/robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: ' + SWAN_ORIGIN + '/sitemap.xml\n')
   write('public/llms-full.txt', llmsFull())

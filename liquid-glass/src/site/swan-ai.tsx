@@ -203,7 +203,7 @@ function Resources({locale,stats,pending}: {locale:Locale;stats:Stats;pending:bo
         {data && data !== 'error' && <span>{fmt(data.total)}</span>}
       </div>
       <div className="sai-results" aria-busy={!data} aria-live="polite">
-        {!data ? <ResourceSkeleton count={pageSize}/> : data==='error' ? <GlassButton size="sm" material="tinted" className="bg-surface text-foreground dark:bg-neutral-800" onClick={()=>retry(n=>n+1)}><Glyph name="retry" size={15}/>{l.retry}</GlassButton> :
+        {!data ? <ResourceSkeleton count={pageSize}/> : data==='error' ? <button type="button" className="sai-retry inline-flex items-center gap-1" onClick={()=>retry(n=>n+1)}><Glyph name="retry" size={15}/>{l.retry}</button> :
           data.total===0 ? <p>{l.empty}</p> : data.items.map(item=><div key={item.id}>
             <a href={item.path}><strong>{item.title}</strong><small>{name[item.source]} · {item.description || item.id}</small></a>
             <SaveToLibrary key={item.id+generation} item={item} t={t} />
@@ -287,7 +287,7 @@ function WorkflowSkeleton({locale, t, failed, onRetry}: {locale:Locale; t:Return
       <h2>{failed ? t.workflowFailed : t.handoff}</h2>
       <p>{t.handoffSteps}</p>
       <p>{t.handoffFiles}</p>
-      {failed ? <GlassButton size="sm" onClick={onRetry}>{labels(locale).retry}</GlassButton>
+      {failed ? <button type="button" className="sai-retry" onClick={onRetry}>{labels(locale).retry}</button>
         : <div className="sai-skeleton-actions" aria-hidden="true"><i>GlassButton</i><i>{t.promptCopy}</i></div>}
     </div>
     <div className="sai-links" aria-hidden="true" data-hidden={failed || undefined}>
@@ -355,7 +355,7 @@ function StudioSkeleton({locale, failed, onRetry}: {locale:Locale; failed:boolea
       <span>{t.handoff}</span>
       <h2>{failed ? t.studioFailed : t.studioPending}</h2>
       <p>{t.handoffFiles}</p>
-      {failed && <GlassButton size="sm" onClick={onRetry}>{l.retry}</GlassButton>}
+      {failed && <button type="button" className="sai-retry" onClick={onRetry}>{l.retry}</button>}
     </div>
     <div className="ai-studio-skeleton-grid" aria-hidden="true" data-hidden={failed || undefined}>
       <i className="ai-studio-skeleton-card"/>
@@ -475,12 +475,6 @@ export function SwanAI({locale}: {locale:Locale}) {
         <div>
           <div className="sai-title">
             <h1 className="font-display">{t.heading}</h1>
-            <span className="sai-state" role="status">
-              <svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" aria-hidden>
-                <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/>
-              </svg>
-              {failed ? t.offline : ready && current.publicMcp ? t.online : t.pending}
-            </span>
           </div>
           <p>{t.intro}</p>
         </div>
@@ -496,7 +490,7 @@ export function SwanAI({locale}: {locale:Locale}) {
           <Resources stats={current} pending={!ready} locale={locale}/>
         </div>
         {failed && <div className="sai-error" role="alert"><p>{t.unavailable}</p>
-          <GlassButton size="sm" onClick={()=>{set(null);retry(n=>n+1)}}>{labels(locale).retry}</GlassButton></div>}
+          <button type="button" className="sai-retry" onClick={()=>{set(null);retry(n=>n+1)}}>{labels(locale).retry}</button></div>}
       </div>
       <DeferredWorkflow locale={locale} t={t} hiddenButton={hidden.has('button')}/>
       <DeferredStudio locale={locale}/>

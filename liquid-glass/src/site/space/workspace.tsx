@@ -104,6 +104,7 @@ export function Workspace() {
   const shield=useRef<HTMLDialogElement>(null)
   const verifying=useRef(false)
   const [covered,cover]=useState(false)
+  const displayName=desk?.access.nickname?.trim() || desk?.user.name || ''
   const identity=libraryDesk?.user.id
   const t=words(locale)
   const home=localizedPath('/',locale)
@@ -309,6 +310,7 @@ export function Workspace() {
   }
   const change=(hash:string)=>{location.hash=hash}
   const {tab,make,boards,edit,remix,area,workId,privacyCase,boardToken}=route
+  const followingHref=account?link('/following'):undefined
   const current=boards?'boards':area?'stats':tab
   const nav=useRef<HTMLElement>(null)
   useEffect(()=>{
@@ -346,7 +348,7 @@ export function Workspace() {
     <header className="ws-top"><div>
       <a className="ws-brand" href={home} aria-label={brand(locale)}><Wordmark locale={locale}/></a>
       <div className="ws-primary hidden min-[74rem]:block">
-        <Dock locale={locale} section={null} workspace />
+        <Dock locale={locale} section={null} followingHref={followingHref} workspace />
       </div>
       <div className="ws-top-right">
         {desk&&!make&&!boardToken&&<GlassButton size="sm" material="tinted" className="uc-primary ws-publish" aria-label={t.newWork} icon={<Icon name="new"/>} onClick={()=>change('new')}>{t.newWork}</GlassButton>}
@@ -366,7 +368,7 @@ export function Workspace() {
             </GlassButtonGroupItem>}
             {desk&&<GlassButtonGroupSeparator/>}
             {desk&&<GlassDropdownMenuTrigger asChild id={userMenuId} payload="user">
-              <GlassButtonGroupItem aria-label={desk.user.name} className="ws-user"><Avatar name={desk.user.name} photo={desk.access.avatar}/><Icon name="down" size={13}/></GlassButtonGroupItem>
+              <GlassButtonGroupItem aria-label={displayName} className="ws-user"><Avatar name={displayName} photo={desk.access.avatar}/><Icon name="down" size={13}/></GlassButtonGroupItem>
             </GlassDropdownMenuTrigger>}
           </GlassButtonGroup>
           {desk&&topMenu==='user'?<GlassDropdownMenuContent align="end" className="preference-menu">
@@ -386,7 +388,7 @@ export function Workspace() {
             <GlassDropdownMenuItem onSelect={()=>void session('logout')}><HugeiconsIcon icon={Logout01Icon} size={16}/>{t.logout}</GlassDropdownMenuItem>
           </GlassDropdownMenuContent>:<PreferenceContent locale={locale} typography={topMenu==='type'} onLanguage={switchLocale} />}
         </GlassDropdownMenu>
-        <MobileMenu locale={locale} section={null} workspace />
+        <MobileMenu locale={locale} section={null} followingHref={followingHref} workspace />
       </div>
     </div></header>
     <Sheet open={preferences} onOpenChange={setPreferences}>
@@ -421,8 +423,8 @@ export function Workspace() {
         {desk&&(make?<Editor access={desk.access} key={editorVisit} id={edit} remix={remix} account={desk.user.id} locale={locale} finish={()=>{void refresh();change('works')}}/>:
           <>
             <div className="ws-me">
-              <Avatar name={desk.user.name} photo={desk.access.avatar} size={50}/>
-              <div><h1 className="font-display"><bdi>{desk.user.name}</bdi></h1><p>{workspaceName[locale]}{demo&&<span>Demo</span>}</p></div>
+              <Avatar name={displayName} photo={desk.access.avatar} size={50}/>
+              <div><h1 className="font-display"><bdi>{displayName}</bdi></h1><p>{workspaceName[locale]}{desk.access.uid&&<span>UID {desk.access.uid}</span>}{demo&&<span>Demo</span>}</p></div>
             </div>
             <nav ref={nav} className="ws-tabs" aria-label={workspaceName[locale]}>
               {tabs.map(key=><a key={key} href={'#'+key} aria-current={current===key?'page':undefined}><Icon name={key}/>{t[key]} <span>{desk[key].length}</span></a>)}

@@ -14,7 +14,7 @@
 .air-body { display:grid; grid-template-columns:clamp(210px,20vw,276px) minmax(0,1fr); gap:var(--air-pad); padding:36px var(--air-pad) 80px }
 .air-toc { position:sticky; top:90px; display:flex; flex-direction:column; max-height:calc(100dvh - 114px); gap:14px }
 .air-toc h2 { color:var(--muted-foreground); font-size:12px; font-weight:500; justify-content:space-between; margin:9px 10px 0 }
-.air-toc nav { min-height:0; overflow:auto;  overscroll-behavior:contain; display:grid; gap:3px }
+.air-toc nav { min-height:0; overflow:auto; display:grid; gap:3px }
 .air-toc .swan-choice { display:none }
 .air-toc a,.air-toc p { display:block; line-height:1.4; border-radius:10px; font-size:13px; padding:9px 11px; color:var(--muted-foreground); overflow-wrap:anywhere; outline-offset:-2px }
 .air-toc a:hover,.air-toc a[aria-current=location] { background:var(--muted); color:var(--foreground) }

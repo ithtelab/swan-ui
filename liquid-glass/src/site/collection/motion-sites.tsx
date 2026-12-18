@@ -25,7 +25,7 @@ import {
   modes, parseCreators, parseSites, siteFilters, sitePage, sources, topics, validId, visibleSites, type Site,
 } from './site-catalog'
 import { SitePreview } from './site-preview'
-import { siteCopyImage } from './site-cover'
+import { siteCopyImage, siteCovers } from './site-cover'
 import { ProjectDetail, projects } from './site-projects'
 import { SitesReturn } from './site-return'
 import {
@@ -38,6 +38,7 @@ import {
   rememberSiteReturn,
   resolveSiteReturnTarget,
 } from './site-focus'
+import { siteIndexes } from './site-index-memory'
 import { availableSeries } from './site-series'
 import { siteWords } from './site-words'
 import './collection.css'
@@ -63,14 +64,20 @@ function originalUrl(value: string) {
 type Failure = 'missing' | 'unavailable'
 type Resource<T> = { request: string; data?: T; error?: Failure }
 
-// A changed publication or retry must not leave a previous edition on screen.
+// Detail and source requests stay uncached. Lists can be shown while revalidating.
 function useLocal<T>(endpoint: string, read: (response: Response) => Promise<T>) {
-  const { generation } = usePublication()
+  const { generation, revision } = usePublication()
   const [result, setResult] = useState<Resource<T>>()
   const [attempt, setAttempt] = useState(0)
   const request = [endpoint, generation, attempt].join(':')
+  const cached = useMemo(() => siteIndexes.read<T>(endpoint, revision), [endpoint, revision, attempt])
+  // The initial publication reply may arrive just after the indexes.
   useEffect(() => {
-    if (!endpoint) return
+    if (result?.request === request && result.data !== undefined)
+      siteIndexes.save(endpoint, revision, result.data)
+  }, [result, request, endpoint, revision])
+  useEffect(() => {
+    if (!endpoint || (attempt === 0 && cached?.fresh)) return
     if (location.protocol === 'file:') {
       setResult({ request, error: 'unavailable' })
       return
@@ -83,7 +90,10 @@ function useLocal<T>(endpoint: string, read: (response: Response) => Promise<T>)
     void fetch(endpoint, { cache: 'no-store', referrerPolicy: 'no-referrer', signal: controller.signal })
       .then(async response => {
         if (!response.ok) {
-          if (!controller.signal.aborted) setResult({ request, error: response.status === 404 ? 'missing' : 'unavailable' })
+          if (controller.signal.aborted) return
+          const gone = [401,403,404,410].includes(response.status)
+          if (gone) siteIndexes.clear(endpoint)
+          setResult({ request, error: gone ? 'missing' : 'unavailable' })
           return
         }
         const data = await read(response)
@@ -97,11 +107,20 @@ function useLocal<T>(endpoint: string, read: (response: Response) => Promise<T>)
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [endpoint, read, request])
+  }, [endpoint, read, request, attempt, cached?.fresh])
   const current = result?.request === request ? result : undefined
-  return { data: current?.data, error: current?.error, pending: !!endpoint && !current, retry: () => setAttempt(v => v + 1) }
+  const data = current?.data ?? (current?.error === 'missing' ? undefined : cached?.data)
+  return { data, error: current?.error, pending: !!endpoint && !current && data === undefined, retry: () => setAttempt(v => v + 1) }
 }
 
+const indexed = new WeakMap<Site[], ReturnType<typeof indexImported>[]>()
+function catalogRows(items: Site[]) {
+  const existing = indexed.get(items)
+  if (existing) return existing
+  const rows = items.map(indexImported)
+  indexed.set(items, rows)
+  return rows
+}
 const readIndex = async (r: Response) => parseSites(await r.json())
 const readPosts = async (r: Response) => parseCreators(await r.json())
 const readText = (r: Response) => r.text()
@@ -167,40 +186,45 @@ function Source({ id, locale }: Base & { id: string }) {
     </div>
   )
 }
-function SiteDetail({ id, locale }: Base & { id: string }) {
+function SiteDetail({ id, locale, initial }: Base & { id: string; initial?: Site }) {
   const { data, error: itemError, retry } = useLocal('/api/sites/' + id, readDetail)
   const [view, setView] = useState<'live' | 'sourceCode'>('live')
   const t = dictionary(locale)
-  if (!data || data.id !== id) return <Feedback locale={locale} error={data ? 'missing' : itemError} retry={retry} />
-  const original = originalUrl(data.url)
+  // The visible list already has everything needed for the sandbox request.
+  // Fetch source attribution and the prompt in parallel with the live document.
+  const entry = data ?? initial
+  if (itemError || !entry || entry.id !== id) return <Feedback locale={locale} error={data ? 'missing' : itemError} retry={retry} />
+  const original = data && originalUrl(data.url)
+  const reference = siteCovers(entry)[0]
+  const previewLabel = entry.concept ? t.concept : !reference ? t.noImage : reference.video ? t.referenceVideo : t.referenceImage
   const options = [{value: 'live', label: UI[locale].code.preview}, {value: 'sourceCode', label: t.sourceCode}] as const
   return (
     <>
       <header>
         <div className="sw-heading">
           <div className="sw-item-label">
-            <h1 dir="auto" className="font-display">{data.title}</h1>
+            <h1 dir="auto" className="font-display">{entry.title}</h1>
             <p className="sw-author">
-              <span>{[t.motionsites, t[groupOf(data)], data.category, t[data.html ? 'html' : 'promptOnly']].filter(Boolean).join(' · ')}</span>
+              <span>{[t.motionsites, t[groupOf(entry)], entry.category, t[entry.html ? 'html' : 'promptOnly']].filter(Boolean).join(' · ')}</span>
               {original && <a href={original} target="_blank" rel="noopener noreferrer">MotionSites<HugeiconsIcon icon={ArrowUpRight01Icon} size={13} aria-hidden/></a>}
             </p>
           </div>
-          <ItemActions locale={locale} id={id} title={data.title} image={siteCopyImage(data)} />
+          <ItemActions locale={locale} id={id} title={entry.title} image={siteCopyImage(entry)} />
         </div>
       </header>
-      <PreviewStage locale={locale} preview={view === 'live'} resize={data.html || !data.image} tabs={
-        data.html ? <GlassTabs size="sm" aria-label={UI[locale].code.example} value={view} onValueChange={setView} options={[...options]} />
-          : <span className="ms-mode">{data.image ? UI[locale].code.preview : t.concept}</span>
+      <PreviewStage locale={locale} preview={view === 'live'} resize={entry.html || !!entry.concept} tabs={
+        entry.html ? <GlassTabs size="sm" aria-label={UI[locale].code.example} value={view} onValueChange={setView} options={[...options]} />
+          : <span className="ms-mode">{previewLabel}</span>
       }>
         {fit => view === 'sourceCode' ? <Source locale={locale} id={id} />
-          : <SitePreview fit={fit} item={data} locale={locale} />}
+          : <SitePreview fit={fit} item={entry} locale={locale} />}
       </PreviewStage>
       <section className="ms-prompt">
         <div>
           <h2>{t.promptTitle}</h2>
-          {data.prompt && <Copy locale={locale} content={data.prompt} prompt />}
+          {data?.prompt && <Copy locale={locale} content={data.prompt} prompt />}
         </div>
-        <pre dir="auto">{data.prompt || t.noPrompt}</pre>
+        <pre dir="auto">{data ? data.prompt || t.noPrompt : t.loading}</pre>
       </section>
       <Related id={id} key={id} locale={locale}/>
     </>
@@ -243,23 +267,24 @@ type Facet = {
   options: { value: string; label: string; count: number | string }[]
 }
 
-function Gallery({ locale, search }: Base & { search: Search }) {
+type SiteSelection = { revision: number; item?: Site; id: string; top: number; filter: string; page: number; keyboard: boolean }
+function Gallery({ locale, search, selection }: Base & { search: Search; selection: { current: SiteSelection | undefined } }) {
   const t = dictionary(locale)
   const compact = useCompactFilters()
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const offline = hydrated && location.protocol === 'file:'
-  const { hidden } = usePublication()
+  const { hidden, revision } = usePublication()
   const { query, setQuery, state } = useLocalSearch({ section: 'sites', search })
   const requestedSeries = typeof search.series === 'string' ? search.series : ''
   const collections = useMemo(() => availableSeries(visibleSites([...projectIndex, ...samples], hidden)), [hidden])
   const series = collections.find(item => item.id === requestedSeries)
-  const imported = useLocal(offline || requestedSeries ? '' : '/api/sites', readIndex)
-  const creators = useLocal(offline || requestedSeries ? '' : '/api/community', readPosts)
+  const imported = useLocal(!hydrated || offline || requestedSeries ? '' : '/api/sites', readIndex)
+  const creators = useLocal(!hydrated || offline || requestedSeries ? '' : '/api/community', readPosts)
   const { source, group, topic, mode, page: requested } = siteFilters(search)
   const deferred = useDeferredValue(query.trim())
   const posts = useMemo(() => creators.data?.map(indexCreator) ?? [], [creators.data])
-  const archive = useMemo(() => imported.data?.map(indexImported) ?? [], [imported.data])
+  const archive = useMemo(() => imported.data ? catalogRows(imported.data) : [], [imported.data])
   const rows = useMemo(() => requestedSeries ? series?.cards ?? [] :
     visibleSites([...projectIndex, ...posts, ...archive, ...samples], hidden), [requestedSeries, series, posts, archive, hidden])
   const matches = useMemo(() => matchSites(rows, deferred), [rows, deferred])
@@ -330,6 +355,25 @@ function Gallery({ locale, search }: Base & { search: Search }) {
   // still restores focus, while manual filter/series/search changes cancel restoration.
   const filterBaseKey = [requestedSeries, source, group, topic, mode, state.localSearch || ''].join('|')
 
+  const [returnTo] = useState(() => selection.current)
+  const restored = useRef(false)
+  useLayoutEffect(() => {
+    if (!showPage || restored.current || !returnTo) return
+    if (returnTo.keyboard) armSiteReturn()
+    restored.current = true
+    if (returnTo.filter !== filterBaseKey || returnTo.page !== page) return
+    const el = Array.from(gridRef.current?.querySelectorAll<HTMLElement>('.sw-card[data-id]') ?? [])
+      .find(card => card.dataset.id === returnTo.id)
+    if (!el) return
+    const restore = () => {
+      const delta = el.getBoundingClientRect().top - returnTo.top
+      if (el.isConnected && Math.abs(delta) > 1) window.scrollBy({top: delta, behavior:'instant'})
+    }
+    restore()
+    const frame = requestAnimationFrame(restore)
+    return () => cancelAnimationFrame(frame)
+  }, [showPage, returnTo, filterBaseKey, page])
+
   useLayoutEffect(() => {
     if (!showPage || !isSiteReturnArmed()) return
     const pending = peekSiteReturn(historyKey)
@@ -381,7 +425,11 @@ function Gallery({ locale, search }: Base & { search: Search }) {
     const link = target?.closest?.('.sw-card h3 a')
     const card = link?.closest?.('.sw-card[data-id]') as HTMLElement | null
     const cardId = card?.dataset?.id
-    if (!cardId) return
+    if (!cardId || !card || event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return
+    if (revision !== undefined) selection.current = {
+      revision, id:cardId, item:imported.data?.find(site => site.id === cardId), top:card.getBoundingClientRect().top,
+      filter:filterBaseKey, page, keyboard:event.detail === 0,
+    }
     // Only restore keyboard focus when the card was opened via keyboard (detail === 0).
     // Pure mouse clicks (detail >= 1) should not force focus rings on return.
     if (event.detail !== 0) {
@@ -456,6 +504,11 @@ function Gallery({ locale, search }: Base & { search: Search }) {
             {pending ? t.loading : [failed ? t.partial : query.trim() ? t.results : series ? series.title[locale] : source === 'allSources' ? t.allSites : t[source],
               hits.length.toLocaleString(locale)].join(' · ')}
           </span>
+          {!settling && ((wantsArchive && imported.error && imported.data) || (wantsPosts && creators.error && creators.data)) &&
+            <button type="button" className="ms-reset" onClick={() => {
+              if (wantsArchive && imported.error) imported.retry()
+              if (wantsPosts && creators.error) creators.retry()
+            }}>{t.retry}</button>}
           {active && (hits.length > 0 || failed || pending) && <GlassButton size="sm" className="ms-reset" onClick={reset}>{resetLabel}</GlassButton>}
           <div className={'ms-links' + (settling ? ' ms-links-settling' : '')}>
             {/* Keep the creator-link slot in the first layout so an index that
@@ -474,8 +527,8 @@ function Gallery({ locale, search }: Base & { search: Search }) {
         {/* Failures are committed with the settled result. Showing an error
             while the other source is pending used to move the skeleton, then
             move the final grid again. */}
-        {!settling && wantsArchive && imported.error && <p className="sw-note" role="alert">{t.indexFailed} <GlassButton size="sm" onClick={imported.retry}>{t.retry}</GlassButton></p>}
-        {!settling && wantsPosts && creators.error && <p className="sw-note" role="alert">{t.creatorFailed} <GlassButton size="sm" onClick={creators.retry}>{t.retry}</GlassButton></p>}
+        {!settling && wantsArchive && imported.error && !imported.data && <p className="sw-note" role="alert">{t.indexFailed} <button type="button" className="ms-reset" onClick={imported.retry}>{t.retry}</button></p>}
+        {!settling && wantsPosts && creators.error && !creators.data && <p className="sw-note" role="alert">{t.creatorFailed} <button type="button" className="ms-reset" onClick={creators.retry}>{t.retry}</button></p>}
         {showPage && cards.length > 0 ? (
           <div className="sw-grid" ref={gridRef} onClickCapture={rememberOpenedCard} aria-busy={pending || undefined}>
             {cards.map(row => <SiteCard key={row.id} row={row} locale={locale} state={cardState} />)}
@@ -508,18 +561,9 @@ export function MotionSites({ locale }: Base) {
   const item = hydrated && typeof search.item === 'string' && validId.test(search.item) ? search.item : ''
   const project = hydrated && typeof search.project === 'string' ? search.project : ''
   const detail = !!(item || project)
-  const detailId = item || project
-  const lastDetail = useRef('')
-  useEffect(() => {
-    if (detailId) {
-      lastDetail.current = detailId
-      return
-    }
-    if (lastDetail.current) {
-      armSiteReturn()
-      lastDetail.current = ''
-    }
-  }, [detailId])
+  const selection = useRef<SiteSelection | undefined>(undefined)
+  const initial = selection.current
+
   const [initiallyFiltered] = useState(() => Object.values(search).some(value => value !== undefined))
   const [fileMode, setFileMode] = useState(false)
   useEffect(() => {
@@ -541,7 +585,7 @@ export function MotionSites({ locale }: Base) {
   }, [checking, attempt])
   // Replace the static shell once for a bookmarked query. Keep it mounted
   // on later filter changes so keyboard focus and the loaded indexes survive.
-  if (!detail) return <Gallery key={hydrated && initiallyFiltered ? 'routed' : 'base'} locale={locale} search={hydrated ? search : {}} />
+  if (!detail) return <Gallery key={hydrated && initiallyFiltered ? 'routed' : 'base'} locale={locale} selection={selection} search={hydrated ? search : {}} />
   const unlisted = !checking && (hidden.has(item || project) || (!item && !projects.some(row => row.id === project)))
   const t = dictionary(locale)
   return (
@@ -559,7 +603,7 @@ export function MotionSites({ locale }: Base) {
             }}>{t.retry}</GlassButton>
           </div> :
           unlisted ? <p className="sw-none" role="status">{labels(locale).unlisted}</p> :
-          item ? <SiteDetail key={item} id={item} locale={locale} /> : <ProjectDetail key={project} id={project} locale={locale} />}
+          item ? <SiteDetail key={item} id={item} locale={locale} initial={initial && initial.revision === revision && initial.item?.id === item ? initial.item : undefined} /> : <ProjectDetail key={project} id={project} locale={locale} />}
       </div>
     </main>
   )

@@ -232,6 +232,9 @@ export function SiteFooter({ locale, pathname = '/' }: { locale: Locale; pathnam
             <a href={sourceHref(pathname,locale)} target="_blank" rel="noreferrer" className="hover:text-foreground">
               {{zh:'改进本页',en:'Improve this page',ja:'このページを改善',ko:'이 페이지 개선',tr:'Bu sayfayı geliştir'}[locale]} ↗
             </a>
+            <Link to="/{-$locale}/thanks" params={p} className="hover:text-foreground">
+              {{zh:'共创致谢',en:'Contributors',ja:'協力者への感謝',ko:'기여자 감사',tr:'Teşekkürler'}[locale]}
+            </Link>
             <a className="hover:text-foreground" href={localizedPath('/privacy',locale)}>{copyFor(locale).privacy}</a>
             <a className="hover:text-foreground" href={dashboardPath(locale,'feedback')}>{copyFor(locale).feedback}</a>
             <a className="hover:text-foreground" href={dashboardPath(locale,'suggest')}>{copyFor(locale).suggest}</a>

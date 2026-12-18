@@ -41,6 +41,7 @@ dist/
 build/
 liquid-glass/src/routeTree.gen.ts
 liquid-glass/public/film/
+liquid-glass/public/contributors/
 liquid-glass/public/ai-text/
 liquid-glass/public/**/docs/
 liquid-glass/public/llms*.txt

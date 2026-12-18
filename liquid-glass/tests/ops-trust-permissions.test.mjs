@@ -355,7 +355,7 @@ test('认证视图（Badges）：站长、内容编辑、审核员均具备 trus
     view.render()
 
     assert.equal(view.byClass('pm-readonly').length, 0, `${roleId} 不应显示只读说明`)
-    assert.ok(view.findByText('需他人复核', ['small']), `${roleId} 本人申请仍应保留需他人复核限制`)
+    assert.ok(view.findByText('须由其他审核员处理', ['small']), `${roleId} 未收到自审授权时不可自审`)
 
     const approveBtn = view.findByText('通过认证', ['button'])
     const rejectBtn = view.findByText('退回', ['button'])
@@ -384,6 +384,44 @@ test('认证视图（Badges）：站长、内容编辑、审核员均具备 trus
     assert.equal(view.submits[0].notice, '认证结果已送达消息中心')
     assert.equal(view.findByType('Dialog'), undefined, '提交后应自动收起处置弹窗')
   }
+})
+
+test('设计师认证自审须站长及服务端明确授权，确认前不提交，授权收回后旧表单失效', () => {
+  const application = makeBadgesData().items.find(a => a.self)
+  const data = { items: [{ ...application, canSelfReview: true }] }
+  for (const role of ['editor', 'reviewer']) {
+    const view = createHarness('Badges', { role, data })
+    view.render()
+    assert.equal(view.findByType('button'), undefined)
+  }
+  const view = createHarness('Badges', { data })
+  view.render()
+  view.findByText('通过认证', ['button']).onClick()
+  view.render()
+  assert.ok(view.findByText('站长自审', ['p']))
+  assert.equal(view.findByType('FormActions').confirm, '确认通过认证')
+  assert.equal(view.writeRequests, 0)
+  const stale = view.findByType('form').onSubmit
+  view.render({ data: { items: [{ ...application, canSelfReview: false }] } })
+  assert.equal(view.findByType('Dialog'), undefined)
+  stale({ preventDefault() {} })
+  assert.equal(view.writeRequests, 0)
+  view.render({ data })
+  view.findByText('通过认证', ['button']).onClick()
+  view.render()
+  view.findByType('form').onSubmit({ preventDefault() {} })
+  assert.equal(view.writeRequests, 1)
+  assert.equal(view.submits[0].body.handle, 'myself')
+  assert.equal(view.submits[0].body.canSelfReview, undefined)
+})
+
+test('站长直接认证不显示空证明链接', () => {
+  const item = makeBadgesData().items.find(a => a.status === 'approved')
+  const view = createHarness('Badges', { data: { items: [{ ...item, proof: '', note: '' }] } })
+  view.render()
+  assert.ok(view.findByText('站长直接认证', ['p']))
+  assert.equal(view.findByText('查看证明材料', ['ViewLink']), undefined)
+  assert.ok(view.findByText('撤销认证', ['button']))
 })
 
 test('认证视图（Badges）：打开处置表单后动态降权，立即收起表单且强行触发提交回调 writeRequests === 0', () => {

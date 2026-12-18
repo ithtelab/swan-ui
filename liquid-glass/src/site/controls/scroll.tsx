@@ -38,6 +38,7 @@ export function SwanScroll() {
       if (moving) {
         moving = false
         delete track.dataset.moving
+        watchOverflow()
         // An absolute child can grow or shrink the scrollable overflow
         // without resizing body or html. Recheck once after this burst,
         // sharing a frame with any ResizeObserver notification.
@@ -48,6 +49,9 @@ export function SwanScroll() {
       hideAt = performance.now() + 920
       if (!moving) {
         moving = true
+        // Skip allocating mutation records for every scroll-linked style write.
+        // ResizeObserver stays live and hide() rechecks overflow before paint.
+        mutations.disconnect()
         track.dataset.moving = ''
       }
       if (!timer) timer = window.setTimeout(hide, 920)
@@ -172,14 +176,15 @@ export function SwanScroll() {
       if (!moving && records.some(outsideRail)) checkOverflow()
     })
     const contentAttributes = ['class', 'style', 'hidden', 'open', 'data-state', 'height', 'width']
-    mutations.observe(document.body, {
-      subtree: true, childList: true, characterData: true,
-      attributeFilter: contentAttributes, attributes: true,
-    })
-    // [data-state] and root class/style can reveal out-of-flow content without
-    // resizing body or html. Watch only the root element itself with the same
-    // attribute whitelist; swanScroll/swanDragging dataset writes are not matched.
-    mutations.observe(root, { attributes: true, attributeFilter: contentAttributes })
+    const watchOverflow = () => {
+      mutations.observe(document.body, {
+        subtree: true, childList: true, characterData: true,
+        attributeFilter: contentAttributes, attributes: true,
+      })
+      // Root class/style can reveal out-of-flow content without resizing a box.
+      mutations.observe(root, { attributes: true, attributeFilter: contentAttributes })
+    }
+    watchOverflow()
     const contentEvents = ['load', 'transitionend', 'animationend']
     for (const type of contentEvents) window.addEventListener(type, contentChanged, true)
     window.addEventListener('resize', refreshLayout)

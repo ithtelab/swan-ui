@@ -8,16 +8,18 @@ import { UI } from '#/site/ui'
 
 export const Route = createFileRoute('/{-$locale}/changelog')({
   validateSearch: (s: Record<string, unknown>): ChangelogSearch => ({
+    source: s.source === 'glass' ? 'glass' : undefined,
     kind: CHANGE_KINDS.includes(s.kind as ChangeKind) ? (s.kind as ChangeKind) : undefined,
     c: CATALOG.some((p) => p.slug === s.c) ? (s.c as string) : undefined,
   }),
   head: ({ params }) => {
-    const locale = localeFromParam(params.locale) ?? 'en'
+    const locale = localeFromParam(params.locale) ?? 'zh'
     const t = UI[locale].changelog
     const title = `${t.title} — ${brand(locale)}`
     return {
       meta: [{ title }, { name: 'description', content: t.description }, { property: 'og:title', content: title }, { property: 'og:description', content: t.description }, ...shareMeta('/changelog', locale)],
-      links: [...alternateLinks('/changelog', locale), { rel: 'alternate', type: 'text/markdown', href: `${SWAN_ORIGIN}${localizedPath('/changelog', locale)}.md` }],
+      links: [...alternateLinks('/changelog', locale), { rel: 'alternate', type: 'text/markdown', href: `${SWAN_ORIGIN}${localizedPath('/changelog', locale)}.md`, title: brand(locale) },
+        { rel: 'alternate', type: 'text/markdown', href: `${SWAN_ORIGIN}${localizedPath('/liquid-glass-changelog', locale)}.md`, title: 'Liquid Glass UI' }],
     }
   },
   component: Changelog,

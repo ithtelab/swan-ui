@@ -180,6 +180,10 @@ function decor(key, links) {
     default:return ''
   }
 }
+export function hasPromptLayout(slug) {
+  return typeof slug==='string' && Object.hasOwn(layouts,slug)
+}
+
 export function promptLayout(item) {
   const layout=Object.hasOwn(layouts,item.slug) && layouts[item.slug]
   if(!layout) return ''

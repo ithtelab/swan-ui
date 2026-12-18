@@ -5,7 +5,7 @@ import type { Plugin } from 'vite'
 // their original code and provenance. An upstream change must be reviewed before
 // reapplying this small scheduling change to a different engine.
 const reviewedBlob = 'c2ce33a4d0cd8c2f3ffbc2048888c16dba810118'
-const popupBlob = '2e627ac32579aabae20d28cf2fd8b2b205e3b33a'
+const popupBlob = '488dabdf5bb33149e1e3562b7c7e618e9086d7c4'
 const layerBlob = '649c118763c2e0986718508c9b0995f684431dca'
 const lensBlob = 'ea9d2562a94ba309a80366dcbdfa9003d447a6a8'
 const schedule = "import { catalogGlass, isCatalog } from '@/site/controls/first-glass'\n"

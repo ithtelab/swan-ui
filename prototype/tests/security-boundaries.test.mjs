@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { termsVersion } from '../src/community-store.mjs'
 import { openLibrary } from '../src/snapshot-store.mjs'
 import { openMotion } from '../src/motion-store.mjs'
+import { createSignupMailbox } from './signup-mailbox.mjs'
 
 const workspace = await mkdtemp(join(tmpdir(), 'swan-security-boundaries-'))
 after(() => rm(workspace, { recursive: true, force: true, maxRetries: 5 }))
@@ -27,7 +28,9 @@ const SECRET_PROMPT = 'PROMPT_LEAK_CANARY'
 
 async function fixture(t, { owner = false, motion = false } = {}) {
   const dir = await mkdtemp(join(workspace, 'case-'))
+  const { signupDelivery, verification } = createSignupMailbox()
   const options = {
+    signupDelivery,
     publicOrigin: ORIGIN,
     webSources: 'motionsites',
     publicSources: 'motionsites',
@@ -148,7 +151,8 @@ async function fixture(t, { owner = false, motion = false } = {}) {
   let admin = null
   if (owner) {
     const register = client()
-    await register.call('/api/register', { data: ownerDetails, status: 200 })
+    const data = { ...ownerDetails, ...await verification(register.call) }
+    await register.call('/api/register', { data, status: 200 })
     const helper = join(import.meta.dirname, '../src/operations.mjs')
     const boot = spawnSync(process.execPath, [helper, 'bootstrap', ownerDetails.name], {
       env: { ...process.env, SWAN_DB: options.database, SWAN_OPS: options.opsFile },
@@ -161,14 +165,15 @@ async function fixture(t, { owner = false, motion = false } = {}) {
     assert.equal(login.body.user.role, 'owner')
   }
 
-  return { raw, client, admin, options, close, port }
+  return { raw, client, admin, options, close, port, verification }
 }
 
 test('登出只接受带精确同源与账号绑定的 POST，失败不会撤销会话', async t => {
   const f = await fixture(t)
   const account = { name: '登出边界测试', password: randomUUID() }
   const user = f.client()
-  const registered = await user.call('/api/register', { data: account, status: 200 })
+  const data = { ...account, ...await f.verification(user.call) }
+  const registered = await user.call('/api/register', { data, status: 200 })
   assert.ok(registered.headers['set-cookie'][0].startsWith('swan_session='))
   assert.match(registered.headers['set-cookie'][0], /; Secure\b/)
   assert.equal((await user.call('/api/me', { status: 200 })).body.user.id, user.account)

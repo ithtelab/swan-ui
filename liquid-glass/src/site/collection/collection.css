@@ -427,8 +427,36 @@ html:has(#swan-device-root), #swan-device-root { background: var(--stage); color
 
 /* Discovery filters stay in flow, avoid nested scrollbars and keep every
    control usable by touch and keyboard. */
-.sw-search-tools { max-width:100%; min-width:0 }
-.sw-advanced-toggle[aria-expanded=true] { color:var(--kind-improved) }
+.sw-gallery[data-view=components] .sw-toolbar { justify-content:flex-start }
+.sw-gallery[data-view=components] .sw-current { margin-inline-start:auto }
+.sw-advanced-toggle {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; flex:none; min-height:34px;
+  padding:0 12px; margin-inline-start:6px; border:1px solid var(--border); border-radius:999px;
+  color:var(--foreground); background:var(--surface); font:inherit; font-size:13px; font-weight:540;
+  white-space:nowrap; cursor:pointer;
+}
+.sw-advanced-toggle[aria-expanded=true] { background:var(--foreground); color:var(--background) }
+.sw-advanced-toggle[aria-expanded=true] b { color:var(--foreground); background:var(--background) }
+.sw-inline-retry {
+  display:inline-flex; align-items:center; justify-content:center; min-height:28px;
+  padding:0 3px; background:none; border:0; box-shadow:none; font:inherit; font-weight:550;
+  color:var(--kind-improved); text-underline-offset:3px; cursor:pointer;
+}
+.sw-inline-retry:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:3px }
+.sw-note.sw-search-status[role=alert] { gap:0 6px; margin-bottom:6px }
+.sw-note.sw-search-status[role=alert]:has(+ .sw-grid) { margin-bottom:14px }
+@media (hover:hover) {
+  .sw-advanced-toggle[aria-expanded=false]:hover { background:color-mix(in srgb,var(--foreground) 5%,var(--surface)); border-color:var(--sw-quiet) }
+  .sw-inline-retry:hover { text-decoration:underline }
+}
+@media (pointer:coarse) {
+  .sw-inline-retry,.sw-advanced-toggle { min-height:44px; min-width:44px }
+}
+@media (max-width:900px) {
+  .sw-advanced-toggle { margin-inline-start:auto }
+  .sw-mobile-filters { order:10; flex-basis:100% }
+}
+
 .sw-advanced-toggle b {
   display:grid; place-items:center; min-width:19px; height:19px; padding:0 5px; border-radius:999px;
   background:var(--foreground); color:var(--background); font-size:11px; font-weight:650; line-height:1;
@@ -519,22 +547,5 @@ html[data-discovery-density=b] .sw-gallery[data-view=components] .sw-caption { p
 }
 @media (max-width:365px) {
   .sw-toolbar [role=radio] { padding-inline:6px }
-  .sw-search-tools button { padding-inline:7px; font-size:12px; gap:4px }
-}
-
-/* A select can be tapped before its WebGL material finishes its first frame.
-   Keep the pending surface opaque and readable until the popup canvas has
-   received its measured box; the glass canvas then takes over seamlessly. */
-.swan-options[data-glass-popup]:not([data-glass-off]):has(> canvas[style*="width: 0px"]) {
-  --option-ink: var(--foreground);
-  --option-accent: var(--foreground);
-  color: var(--foreground);
-  background: var(--background);
-  border: 1px solid var(--border);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent),
-    0 18px 52px color-mix(in srgb, #000 24%, transparent);
-}
-.swan-options[data-glass-popup]:not([data-glass-off]):has(> canvas[style*="width: 0px"]) .swan-options-list {
-  color: var(--foreground);
+  .sw-advanced-toggle { padding-inline:7px; font-size:12px; gap:4px }
 }

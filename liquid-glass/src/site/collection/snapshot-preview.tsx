@@ -8,11 +8,11 @@ import {useViewport} from './preview-stage'
 import './snapshot-preview.css'
 
 const notices={
-  zh:['正在渲染…','查看源码','原包未提供源码','依赖不完整，暂时无法编译','组件运行出错','示例缺少可见内容','渲染超时','仅包含工具或依赖，未提供独立界面','示例缺少有效数据'],
-  en:['Rendering…','View code','No source included','Missing build dependencies','Demo failed to run','No visible output','Preview timed out','No standalone view in this package','Valid sample data is missing'],
-  ja:['描画中…','コードを表示','ソースなし','依存関係によりビルドできません','実行エラー','表示できる内容がありません','タイムアウト','単体で表示できる画面がありません','有効なサンプルデータがありません'],
-  ko:['불러오는 중…','코드 보기','소스 파일 없음','빌드 종속성이 필요합니다','실행 오류','표시할 내용 없음','시간 초과','독립 실행 화면이 없습니다','유효한 예제 데이터가 없습니다'],
-  tr:['Yükleniyor…','Kodu göster','Kaynak dosyası yok','Eksik bağımlılıklar','Çalıştırma hatası','Görünür çıktı yok','Zaman aşımı','Bağımsız görünüm yok','Geçerli örnek veriler eksik'],
+  zh:['正在渲染…','查看源码','原包未提供源码','依赖不完整，暂时无法编译','组件运行出错','示例缺少可见内容','渲染超时','仅包含工具或依赖，未提供独立界面','示例缺少有效数据','视频加载失败，请重试'],
+  en:['Rendering…','View code','No source included','Missing build dependencies','Demo failed to run','No visible output','Preview timed out','No standalone view in this package','Valid sample data is missing','Video unavailable. Try again.'],
+  ja:['描画中…','コードを表示','ソースなし','依存関係によりビルドできません','実行エラー','表示できる内容がありません','タイムアウト','単体で表示できる画面がありません','有効なサンプルデータがありません','動画を読み込めませんでした'],
+  ko:['불러오는 중…','코드 보기','소스 파일 없음','빌드 종속성이 필요합니다','실행 오류','표시할 내용 없음','시간 초과','독립 실행 화면이 없습니다','유효한 예제 데이터가 없습니다','동영상을 불러오지 못했습니다'],
+  tr:['Yükleniyor…','Kodu göster','Kaynak dosyası yok','Eksik bağımlılıklar','Çalıştırma hatası','Görünür çıktı yok','Zaman aşımı','Bağımsız görünüm yok','Geçerli örnek veriler eksik','Video yüklenemedi'],
 }
 const announcements:Record<Locale,{actions:string;ready:string;retryOnly:string;retryOrCode:string}>={
   zh:{actions:'预览操作',ready:'预览已就绪',retryOnly:'。可以重试。',retryOrCode:'。可以重试或查看源码。'},
@@ -23,9 +23,9 @@ const announcements:Record<Locale,{actions:string;ready:string;retryOnly:string;
 }
 
 type Props={item:SnapshotEntry['info'];locale:Locale;tile?:boolean;fit?:boolean;openCode?:()=>void;sample?:(value:boolean)=>void}
-type Failure='runtime'|'compile'|'empty'|'timeout'|'utility'|'values'
+type Failure='media'|'runtime'|'compile'|'empty'|'timeout'|'utility'|'values'
 type Status='loading'|'ready'|Failure
-const messages:Record<Failure,number>={compile:3,runtime:4,empty:5,timeout:6,utility:7,values:8}
+const messages:Record<Failure,number>={media:9,compile:3,runtime:4,empty:5,timeout:6,utility:7,values:8}
 
 // Batch searches, recommendations and saved items that came without tile metadata.
 const waiting=new Map<string,Set<(hash:string|null)=>void>>()
@@ -165,7 +165,7 @@ export function SnapshotPreview({item,locale,tile=false,fit=true,openCode,sample
       if(e.data==='swan:ready')finish('ready')
       else if(e.data==='swan:unavailable'||e.data?.type==='swan:unavailable'){
         const code=e.data?.reason
-        finish(code==='compile'||code==='empty'||code==='utility'||code==='values'?code:'runtime')
+        finish(code==='compile'||code==='empty'||code==='utility'||code==='values'||code==='media'?code:'runtime')
       }
     }
     window.addEventListener('message',receive)

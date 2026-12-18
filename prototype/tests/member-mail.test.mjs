@@ -209,3 +209,45 @@ test('自助重复申请仍计入邮箱和 IP 总限额，注销与撤销的重�
     await assert.rejects(issue(),status(429))
   }
 })
+
+
+test('正式注册邮件不泄露验证码，不能拿注册验证码找回密码，重复使用失败',async()=>{
+  const {mail,configure,sent}=fixture()
+  const address='register@example.org'
+  await assert.rejects(mail.issue('signup',address),status(503))
+  configure()
+  const result=await mail.issue('signup',address)
+  assert.deepEqual(result,{ok:true,expires:600,resend:60})
+  await new Promise(done=>setImmediate(done))
+  assert.equal(sent.length,1)
+  const code=sent[0].text.match(/[0-9]{6}/)[0]
+  assert.match(sent[0].subject,/注册/)
+  assert.ok(sent[0].html.includes(code))
+  assert.throws(()=>mail.verify('reset',address,code),status(400))
+  assert.throws(()=>mail.verify('signup','different@example.org',code),status(400))
+  mail.verify('signup',address,code)
+  assert.throws(()=>mail.verify('signup',address,code),status(400))
+  await assert.rejects(mail.issue('signup',address),status(429))
+  const existing=await mail.issue('signup','bound@example.org')
+  assert.deepEqual(existing,result)
+  assert.equal(sent.length,1)
+})
+test('注册验证码五次失败作废，配置更改后旧验证码作废，测试邮件不能用于绑定邮箱',async()=>{
+  const {mail,configure,sent}=fixture()
+  configure()
+  for(const action of ['tries','updated']){
+    const address=action+'@example.org'
+    await mail.issue('signup',address)
+    await new Promise(done=>setImmediate(done))
+    const code=sent.at(-1).text.match(/[0-9]{6}/)[0]
+    if(action==='tries'){
+      const bad=code==='000000'?'000001':'000000'
+      for(let n=0;n<5;n++)assert.throws(()=>mail.verify('signup',address,bad),status(400))
+    }else configure({port:587})
+    assert.throws(()=>mail.verify('signup',address,code),status(400))
+  }
+  await mail.issue('test','bound@example.org','owner','test')
+  const testCode=sent.at(-1).text.match(/[0-9]{6}/)[0]
+  assert.match(sent.at(-1).subject,/发件测试/)
+  assert.throws(()=>mail.verify('bind','bound@example.org',testCode,'owner'),status(400))
+})

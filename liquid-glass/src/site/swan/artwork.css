@@ -12,6 +12,6 @@
 }
 .home-swan[data-ready=true] .swan-still { display:none }
 @media (scripting:none) {
-  .swan-source { visibility:visible; mix-blend-mode:multiply; filter:brightness(1.035) }
-  [data-theme=dark] .swan-source { mix-blend-mode:screen; filter:brightness(1.035) invert(1) hue-rotate(180deg) saturate(.82) }
+  :not(.home-swan) > .swan-source { visibility:visible; mix-blend-mode:multiply; filter:brightness(1.035) }
+  [data-theme=dark] :not(.home-swan) > .swan-source { mix-blend-mode:screen; filter:brightness(1.035) invert(1) hue-rotate(180deg) saturate(.82) }
 }

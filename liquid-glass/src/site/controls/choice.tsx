@@ -1,6 +1,5 @@
-import { Children, isValidElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Select, SelectContent, SelectItem, SelectList, SelectTrigger } from '@ui-sdk/react/select'
-import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from '@/components/liquid-glass/glass-popup'
 
 type Value = string | number
 type Props = {
@@ -30,7 +29,7 @@ function choices(children:ReactNode):Entry[] {
 }
 
 export function SwanSelect({children,leading,caption,value,defaultValue,name,onValueChange,required,disabled,className='',title,'aria-label':label}:Props){
-  const items=choices(children)
+  const items=useMemo(()=>choices(children),[children])
   const trigger=useRef<HTMLButtonElement>(null)
   const list=useRef<HTMLDivElement>(null)
   const [open,setOpen]=useState(false)
@@ -38,7 +37,6 @@ export function SwanSelect({children,leading,caption,value,defaultValue,name,onV
   const initial=String(defaultValue??items[0]?.value??'')
   const [local,setLocal]=useState(initial)
   const selected=items.find(o=>o.value===String(value??local))??items[0]
-  const popup=useGlassPopup({tempo:'quick'})
   useEffect(()=>{
     const control=trigger.current
     const form=control?.form
@@ -79,18 +77,16 @@ export function SwanSelect({children,leading,caption,value,defaultValue,name,onV
     <SelectTrigger ref={trigger} type="button" aria-label={label} title={title}
       data-glass-host="" data-field={name} data-unset={unset||undefined}
       className={'swan-choice '+className}>
-      <GlassPopupAnchor popup={popup}/>
       {leading}
       <span className="swan-choice-text">{caption??selected?.label}</span>
       <svg className="swan-chevron" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5.5 8 4.5 4.5L14.5 8"/></svg>
     </SelectTrigger>
-    <SelectContent data-glass-popup="" data-glass-skip="" alignItemWithTrigger={false} sideOffset={7} collisionPadding={12}
+    <SelectContent data-glass-skip="" alignItemWithTrigger={false} sideOffset={7} collisionPadding={12}
       className="swan-options">
-      <GlassPopupSurface popup={popup}/>
       <SelectList ref={list} className="swan-options-list" aria-label={label}>
         <div className="swan-option-rows" role="presentation">
-          {items.map((o,i)=><SelectItem key={o.value} value={o.value} disabled={o.disabled||!!required&&!o.value}
-            data-value={o.value} style={{'--glass-i':Math.min(i,6)} as CSSProperties} className="swan-option">
+          {items.map(o=><SelectItem key={o.value} value={o.value} disabled={o.disabled||!!required&&!o.value}
+            data-value={o.value} className="swan-option">
             <span>{o.label}</span>
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.6 3.6 7.6-8"/></svg>
           </SelectItem>)}
