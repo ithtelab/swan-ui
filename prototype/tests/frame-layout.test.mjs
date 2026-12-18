@@ -104,6 +104,23 @@ test('原图、缓存及独立素材域名可切换，来源只取自快照',asy
   assert.ok(assetPolicy('img-src https:; connect-src data:','https://ui.example.com',cdn.base).includes('https://static.example.com/swan/'))
   assert.equal(mediaStore({dir,mode:'direct'}).localize(html).html,html)
 })
+test('已校验的本地 WebP 可匹配快照原图，不扩大远程下载范围',async t=>{
+  const dir=await temp(t)
+  const url='https://archive.example.com/_assets/portrait.png?w=800&q=85'
+  const prefix='https://images.higgs.ai/?url=https%3A%2F%2Fexample.com%2Fhf_'
+  const id='20261218_120000_'+'a'.repeat(36)
+  const full=prefix+id+'.png&w=1280&q=85'
+  for(const key of [url,full])await writeFile(join(dir,keyFor(key)+'.webp'),'test')
+  const local=mediaStore({dir,mode:'local',registeredOnly:true,base:'/preview-assets/'})
+  assert.deepEqual(extractMedia(url),[])
+  assert.equal(local.link(url+'0'),undefined)
+  const html=local.localize('<img src="'+url.replace('&','&amp;')+'">').html
+  assert.equal(html,'<img src="/preview-assets/'+keyFor(url)+'.webp">')
+  const script=local.localize("const U=id=>'"+prefix+"'+id+'.png&w=1280&q=85';U('"+id+"')").html
+  assert.equal(runInNewContext(script),'/preview-assets/'+keyFor(full)+'.webp')
+  const literal=local.localize("const P = '"+prefix+"';const FACE = P + '"+id+".png&w=1280&q=85';FACE").html
+  assert.equal(runInNewContext(literal),'/preview-assets/'+keyFor(full)+'.webp')
+})
 test('本地素材响应支持视频分段请求，拒绝未知散列',async t=>{
   const dir=await temp(t)
   const file=keyFor('sample')+'.mp4'

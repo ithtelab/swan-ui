@@ -35,6 +35,8 @@ function sample(path) {
 // or analytics. Member handlers that authenticate first reject with 401.
 const empty = new Map()
 for (const [method, status, names] of [
+  // Registration is closed in the isolated fixture. No code is sent.
+  ['POST', 403, 'register-code'],
   ['POST', 415, 'login register reset visit engagement work-event'],
   ['POST', 401, 'studio/preview account boards network inbox studio generation feedback rights market'],
   ['PATCH', 415, 'state admin/invitations admin/users admin/review admin/settings admin/resources'],
@@ -47,7 +49,7 @@ for (const [method, status, names] of [
 function readStatus({ path, auth }) {
   if (path.startsWith('/api/admin/') || auth.startsWith('会员')) return 401
   if (['/api/21st/tiles', '/api/ai/item', '/api/ai/file'].includes(path)) return 400
-  if (path.includes(':id') || path.includes(':key') || ['/api/related', '/api/creator', '/api/board'].includes(path)) return 404
+  if (path.includes(':id') || path.includes(':key') || ['/api/related', '/api/creator', '/api/board', '/api/human-check/challenge'].includes(path)) return 404
   return 200
 }
 
@@ -74,6 +76,7 @@ function fields(path, value, status, label) {
   }
   if (path === '/api/policy') requireCheck(value?.demo === true, 'DEMO')
   if (path === '/api/me') requireCheck(value?.user === null, 'ANONYMOUS')
+  if (path === '/api/human-check') requireCheck(value?.provider === 'none', 'HUMAN_CHECK')
   if (path === '/api/health') requireCheck(value?.ok === true, 'HEALTH')
   if (path === '/api/upstream/liquid-glass') requireCheck(value?.status === 'disabled', 'MONITOR')
   if (path === '/api/ai/access') return { '21st': value['21st'], motionsites: value.motionsites }
@@ -155,7 +158,7 @@ async function verifyClients(site, tools) {
 export async function verifyRoutes({ site, upstream, verifySession }) {
   requireCheck(local(site) && local(upstream) && site !== upstream, 'ORIGIN')
   const { routes, counts, mcp } = check()
-  requireCheck(routes.length === 82 && counts.methods === 119 && counts.pageGroups === 4, 'INVENTORY')
+  requireCheck(routes.length === 85 && counts.methods === 122 && counts.pageGroups === 4, 'INVENTORY')
   await compare(site, upstream, '/api/policy', 'GET', 200, 'POLICY')
   const skipped = []
   let checked = 0

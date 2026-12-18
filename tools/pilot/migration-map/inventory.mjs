@@ -50,6 +50,9 @@ export const routes = [
   route('ai', '/api/ai/file', 'GET', [web('ai-handoff/handoff.ts'), cli]),
   route('ai', '/mcp', 'POST', [call('mcp', 'prototype/src/ai-api.mjs'), web('swan-ai.tsx')]),
 
+  route('session', '/api/human-check', 'GET', web('human-check.ts')),
+  route('session', '/api/human-check/challenge', 'GET', [web('human-check.ts'), web('local-challenge.tsx')]),
+  route('session', '/api/register-code', 'POST', web('sign-in.tsx')),
   route('session', '/api/login', 'POST', [web('sign-in.tsx'), admin('admin')]),
   route('session', '/api/register', 'POST', web('sign-in.tsx')),
   route('session', '/api/logout', 'POST', [web('space/workspace.tsx'), admin('admin')]),
@@ -64,11 +67,11 @@ export const routes = [
   route('account', '/api/account', 'GET POST', [web('space/security.tsx'), web('space/recovery.tsx')],
     'bind bindCode close closeCode consent export password recoveryKey revokeKey'),
   route('account', '/api/admin/delivery', 'GET PATCH', admin('commercial', "'delivery'"), 'policy smtp test'),
-  route('account', '/api/admin/member', 'GET PATCH', admin('member-account'), 'authorize cancel send signOut temporary'),
+  route('account', '/api/admin/member', 'GET PATCH', admin('member-account'), 'authorize cancel certify send signOut temporary uncertify'),
 
   route('desk', '/api/state', 'PATCH', web('account.tsx')),
   route('desk', '/api/desk', 'GET PATCH', [web('space/workspace.tsx'), web('ai-handoff/account-import.ts')],
-    'clear deleteFolder file forget newFolder pause rename save unsave'),
+    'clear deleteFolder file forget moveFolder newFolder pause rename save unsave'),
   route('boards', '/api/board', 'GET', web('space/project-board-public.tsx')),
   route('boards', '/api/boards', 'GET POST', [web('space/project-board-editor.tsx'), web('ai-handoff/account-import.ts')],
     'arrange create delete duplicate export itemAdd itemMove itemRemove itemSave itemsRemove save sectionAdd sectionOrder sectionRemove sectionSave share unshare'),
@@ -177,13 +180,13 @@ export const tasks = [
 // concrete slugs, redirects and optional film assets for each release.
 export const pages = [
   ['prerender', 'liquid-glass/vite.config.ts', 'prerender', [
-    '/', '/docs', '/docs/:slug', '/ai/:document', '/changelog', '/sponsors', '/404',
+    '/', '/docs', '/docs/:slug', '/ai/:document', '/changelog', '/sponsors', '/thanks', '/following', '/404',
     '/sites', '/community', '/privacy', '/copyright', '/components', '/components/21st',
     '/components/:slug', '/inspiration', '/inspiration/:slug',
   ].map(path => '/:locale?' + (path === '/' ? '' : path))],
   ['machine-readable', 'liquid-glass/scripts/ai-files.ts', 'llms-full.txt', [
     '/robots.txt', '/llms.txt', '/llms-full.txt', '/:locale?/docs/:slug.md',
-    '/:locale?/changelog.md', '/ai-text/:locale/:document.md', '/r/:item.json',
+    '/:locale?/changelog.md', '/:locale?/liquid-glass-changelog.md', '/ai-text/:locale/:document.md', '/r/:item.json',
   ]],
   ['dynamic SEO', 'prototype/server.mjs', 'sharingHead', [
     '/sitemap.xml', '/:locale?/community?item', '/:locale?/community?author',

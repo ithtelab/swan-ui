@@ -79,7 +79,9 @@ export function checkPages(groups, source = read) {
   equalSet([...locales.matchAll(/['"](\w+)['"]/g)].map(m => m[1]), ['zh', 'en', 'ko', 'ja', 'tr'], 'Review locales')
   const paths = vite.match(/const paths = LOCALES\.flatMap\([\s\S]*?\]\.map\(/)?.[0] ?? ''
   const collection = catalog.match(/export const routes = \[[^\]]+\]/)?.[0] ?? ''
-  const literalPages = [...literals(paths), ...literals(collection)].filter(path => path !== '/ai/')
+  // Localized account pages are also prerendered but excluded from the sitemap.
+  const privatePages = [...vite.matchAll(/path:\s*localizedPath\(\s*['"](\/[^'"]+)['"],\s*locale\)/g)].map(m => m[1])
+  const literalPages = [...literals(paths), ...literals(collection), ...privatePages].filter(path => path !== '/ai/')
   const localized = groups.find(row => row.name === 'prerender').families
   equalSet(localized.filter(path => !path.slice('/:locale?'.length).includes(':')),
     literalPages.map(path => '/:locale?' + (path === '/' ? '' : path)), 'Localized pages changed')

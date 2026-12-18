@@ -1,9 +1,9 @@
 {
   "version": 1,
   "counts": {
-    "api": 79,
+    "api": 82,
     "other": 3,
-    "actions": 148
+    "actions": 151
   },
   "routes": [
     {
@@ -415,9 +415,11 @@
       "actions": [
         "authorize",
         "cancel",
+        "certify",
         "send",
         "signOut",
-        "temporary"
+        "temporary",
+        "uncertify"
       ],
       "module": "member-admin",
       "statuses": [
@@ -839,6 +841,7 @@
         "deleteFolder",
         "file",
         "forget",
+        "moveFolder",
         "newFolder",
         "pause",
         "rename",
@@ -971,6 +974,35 @@
       ]
     },
     {
+      "path": "/api/human-check",
+      "methods": [
+        "GET"
+      ],
+      "auth": "同源",
+      "actions": [],
+      "module": "human-gate",
+      "statuses": [
+        200,
+        503
+      ]
+    },
+    {
+      "path": "/api/human-check/challenge",
+      "methods": [
+        "GET"
+      ],
+      "auth": "同源",
+      "actions": [],
+      "module": "human-gate",
+      "statuses": [
+        200,
+        400,
+        404,
+        429,
+        503
+      ]
+    },
+    {
       "path": "/api/inbox",
       "methods": [
         "GET",
@@ -1018,6 +1050,7 @@
         400,
         401,
         403,
+        422,
         429,
         503,
         504
@@ -1181,6 +1214,24 @@
       ]
     },
     {
+      "path": "/api/register-code",
+      "methods": [
+        "POST"
+      ],
+      "auth": "同源",
+      "actions": [],
+      "module": "server",
+      "statuses": [
+        200,
+        400,
+        403,
+        409,
+        422,
+        429,
+        503
+      ]
+    },
+    {
       "path": "/api/related",
       "methods": [
         "GET"
@@ -1213,6 +1264,7 @@
         400,
         409,
         410,
+        422,
         429,
         503
       ]
