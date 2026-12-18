@@ -10,11 +10,20 @@ import {RELEASES,changelogGroups} from '../liquid-glass/src/docs/content.ts'
 import {pageSource,sourceHref} from '../liquid-glass/src/site/contribute.ts'
 
 const root=new URL('../liquid-glass/src/',import.meta.url)
-test('两种语言的开发状态徽章均指向对应语言的站点日志',()=>{
-  for(const [locale,file,status] of [['zh','README.md','开发中'],['en','README.en.md','In development']]){
+test('双语产品首页保留官网、日志、共创者及分层许可入口',()=>{
+  for(const [locale,file,status] of [['zh','README.md','更新日志'],['en','README.en.md','Changelog']]){
     const readme=readFileSync(new URL('../'+file,import.meta.url),'utf8')
     const log='liquid-glass/public/'+(locale==='zh'?'':'en/')+'changelog.md'
-    const badge='docs/images/badges/development-'+locale+'.svg'
+    const badge='docs/images/badges/changelog-'+locale+'.svg'
+    const site='https://ui.ithte.cn'
+    const base=site+(locale==='en'?'/en':'')
+    assert.ok(readme.includes('href="'+site+'/"'))
+    for(const path of ['/components','/sites','/inspiration','/docs/ai','/community']){
+      assert.ok(readme.includes(']('+base+path+')'),file+' '+path)
+    }
+    for(const path of ['https://github.com/ithtelab/swan-ui/graphs/contributors','LICENSE','components/LICENSE','THIRD_PARTY_NOTICES.md']){
+      assert.ok(readme.includes(']('+path+')'),file+' '+path)
+    }
     const label=brand(locale)+' · '+status
     const anchor=readme.split('<a href="'+log+'">')[1]?.split('</a>')[0]
     assert.ok(anchor?.includes('src="'+badge+'"')&&anchor.includes('alt="'+label+'"'),file)
