@@ -60,8 +60,14 @@ async function businessChecks(db, id) {
     assert.equal((await db.query('SELECT 1 FROM main.sessions')).rowCount, 0)
     assert.equal((await visible()).length, 0)
 
+    const last = (await db.query('SELECT max(uid) AS uid FROM main.member_numbers')).rows[0].uid
+    await db.query("INSERT INTO main.accounts SELECT 'probe','probe',name,salt,password_hash,state FROM main.accounts WHERE id='staff'")
+    const assigned = (await db.query("SELECT uid FROM main.member_numbers WHERE account='probe'")).rows[0]
+    assert.equal(BigInt(assigned.uid), BigInt(last) + 1n)
+    await expectViolation(db, '23505', "INSERT INTO main.member_numbers(account) VALUES ('probe')")
     await db.query("INSERT INTO main.sessions VALUES ('staff-test',4102444800000,'staff')")
     await db.query("DELETE FROM main.accounts WHERE id='staff'")
+    assert.equal((await db.query("SELECT 1 FROM main.member_numbers WHERE account='staff'")).rowCount, 0)
     assert.equal((await db.query('SELECT 1 FROM main.sessions')).rowCount, 0)
     await db.query('DELETE FROM ops.editions')
     await db.query('DELETE FROM ops.works WHERE owner=$1', [id])
@@ -99,5 +105,5 @@ export async function rehearse(db, source, batch) {
   assert.equal(repeat.applied, false)
   assert.deepEqual(repeat.verification, first.verification)
   await assert.rejects(importBatch(db, { ...batch, digest: 'different' }), /Different batch/)
-  return { postgres, migration: 1, indexes: named.length, rollback: true, idempotent: true, verification: repeat.verification }
+  return { postgres, migration: 2, indexes: named.length, rollback: true, idempotent: true, verification: repeat.verification }
 }

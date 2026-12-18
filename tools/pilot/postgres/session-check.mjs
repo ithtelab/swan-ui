@@ -19,6 +19,7 @@ async function evidence(db) {
   const rows = async sql => (await db.query(sql)).rows
   return {
     accounts: await rows('SELECT * FROM main.accounts ORDER BY id'),
+    numbers: await rows('SELECT uid,account FROM main.member_numbers ORDER BY uid'),
     sessions: await rows('SELECT * FROM main.sessions ORDER BY digest'),
     people: await rows('SELECT * FROM ops.people ORDER BY id'),
     consents: await rows('SELECT * FROM ops.consents ORDER BY owner'),
@@ -45,6 +46,9 @@ function verifySession(before, after, id, started) {
 // Node account's state. A successful flow leaves just the final login active.
 function verifySignup(before, after, attempts, started, invitationID) {
   const account = inserted(before.accounts, after.accounts, 'id')
+  const number = inserted(before.numbers, after.numbers, 'uid')
+  assert.equal(number.account, account.id)
+  assert(BigInt(number.uid) > BigInt(before.numbers.at(-1)?.uid ?? 0))
   const request = attempts.find(item => item.Name.normalize('NFKC').trim() === account.name)
   assert(request)
   assert.equal(account.login, account.name.toLowerCase())
@@ -81,7 +85,7 @@ async function rehearse(db, source, open) {
   stage = 'migration'
   await migrate(db, source.inventory)
   const imported = await importBatch(db, readBatch(source))
-  assert(imported.applied && imported.verification.tables === 62 && imported.verification.orphans === 0)
+  assert(imported.applied && imported.verification.tables === 63 && imported.verification.orphans === 0)
   stage = 'session privileges'
   const { run, user } = await open(db)
   const id = source.user.id

@@ -78,6 +78,7 @@ func verifyRole(ctx context.Context, conn *pgx.Conn) error {
 		AND NOT has_any_column_privilege('main.sessions','INSERT,UPDATE')
 		AND NOT has_table_privilege('main.sessions','DELETE')
 		AND NOT has_any_column_privilege('ops.works','SELECT')
+		AND NOT has_any_column_privilege('ops.badges','SELECT')
 		AND NOT has_any_column_privilege('ops.editions','SELECT')
 		AND NOT has_column_privilege('ops.inbox','text','UPDATE')
 		FROM pg_roles r WHERE rolname=current_user`, conn.Config().User).Scan(&ok)

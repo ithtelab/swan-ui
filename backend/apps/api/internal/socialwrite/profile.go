@@ -214,15 +214,18 @@ func (r Request) network(ctx context.Context, tx pgx.Tx, actor string) (Outcome,
 		return Outcome{}, err
 	}
 	var badge map[string]any
-	if err = tx.QueryRow(ctx, `SELECT (SELECT json_build_object('status',status,'proof',proof,'note',note,'reason',reason,'updated',updated)
-		FROM ops.badges WHERE owner=$1)`, actor).Scan(&badge); err != nil {
+	var proofWorks []map[string]any
+	// Both views bind their private projection to the authenticated connection.
+	if err = tx.QueryRow(ctx, `SELECT (SELECT row_to_json(b) FROM ops.social_badge b),
+		(SELECT coalesce(json_agg(json_build_object('id',id,'version',version,'status',status,'title',title)
+			ORDER BY updated DESC),'[]'::json) FROM ops.social_proof_works)`).Scan(&badge, &proofWorks); err != nil {
 		return Outcome{}, err
 	}
 	var profile map[string]any
 	if p.visible(actor) {
 		profile = p.summary()
 	}
-	return ok(map[string]any{"profile": profile, "badge": badge, "growth": p.Growth, "followers": p.Followers,
+	return ok(map[string]any{"profile": profile, "badge": badge, "proofWorks": proofWorks, "growth": p.Growth, "followers": p.Followers,
 		"following": following, "feed": updates, "albums": portfolio.albums, "works": portfolio.works,
 		"collections": []any{}, "challengeEntries": []any{}}), nil
 }

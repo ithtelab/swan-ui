@@ -114,6 +114,8 @@ async function verifyGrants(user, password) {
     for (const sql of [
       'CREATE TEMP TABLE unexpected(id int)', 'CREATE TABLE public.unexpected(id int)',
       'SELECT * FROM ops.member_recovery', 'SELECT * FROM ops.emails', 'SELECT * FROM ops.deletion_secrets',
+      'SELECT uid FROM main.member_numbers', 'UPDATE main.member_numbers SET uid=uid WHERE false',
+      'DELETE FROM main.member_numbers WHERE false',
       'SELECT token_hash FROM ops.deletion_requests', 'SELECT roles FROM ops.staff_access',
       'SELECT detail FROM ops.audit', 'SELECT version FROM ops.consents', 'SELECT revision FROM ops.settings',
       'UPDATE main.accounts SET password_hash=password_hash WHERE false', 'DELETE FROM main.accounts WHERE false',

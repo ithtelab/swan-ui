@@ -69,7 +69,7 @@ async function run(db, source, batch, writer, candidate, key) {
   stage = 'migration'
   await migrate(db, source.inventory)
   const { applied, verification } = await importBatch(db, batch)
-  assert(applied && verification.tables === 62 && verification.orphans === 0)
+  assert(applied && verification.tables === 63 && verification.orphans === 0)
   stage = 'restricted roles'
   const roles = await writer(db)
   const probe = await candidate(db)

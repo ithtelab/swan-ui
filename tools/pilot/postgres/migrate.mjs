@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { migration } from './001.mjs'
+import { memberNumbers } from './002.mjs'
 import { files, fingerprint, quote, sha256 } from './inventory.mjs'
 
 const qualified = table => quote(table.schema) + '.' + quote(table.name)
@@ -20,17 +21,21 @@ export async function transaction(db, fn) {
 }
 
 export async function migrate(db, inventory) {
-  assert.equal(fingerprint(inventory), migration.match(/Source schema SHA-256 ([a-f0-9]{64})/)[1], 'SQLite schema drift')
+  assert.equal(fingerprint(inventory), memberNumbers.match(/Source schema SHA-256 ([a-f0-9]{64})/)[1], 'SQLite schema drift')
   return transaction(db, async () => {
     await db.query('CREATE TABLE IF NOT EXISTS public.pilot_migrations (version integer PRIMARY KEY, digest text NOT NULL)')
-    const digest = sha256(migration)
-    const prior = (await db.query('SELECT digest FROM public.pilot_migrations WHERE version = 1')).rows[0]
-    if (prior) {
-      assert.equal(prior.digest, digest, 'Applied migration 001 changed')
+    const steps = [migration, memberNumbers]
+    const history = (await db.query('SELECT version,digest FROM public.pilot_migrations ORDER BY version')).rows
+    if (history.length) {
+      // A previous rehearsal cannot supply missing UIDs. Never invent them.
+      assert.deepEqual(history, steps.map((sql, i) => ({ version: i + 1, digest: sha256(sql) })),
+        'Migration history changed or incomplete. Use a fresh target')
       return false
     }
-    await db.query(migration)
-    await db.query('INSERT INTO public.pilot_migrations VALUES (1,$1)', [digest])
+    for (const [i, sql] of steps.entries()) {
+      await db.query(sql)
+      await db.query('INSERT INTO public.pilot_migrations VALUES ($1,$2)', [i + 1, sha256(sql)])
+    }
     return true
   })
 }
@@ -69,7 +74,7 @@ export function readBatch({ staged, inventory }) {
       db.close()
     }
   }
-  assert.equal(tables.length, 62)
+  assert.equal(tables.length, 63)
   assert.deepEqual(tables.filter(t => !t.rows.length).map(t => t.name), ['sessions', 'member_recovery'])
   return sealBatch(tables)
 }
@@ -107,8 +112,9 @@ async function insertRows(db, table) {
   // Transactional RESTART, not setval(). An aborted import must not advance these sequences.
   const identity = table.columns.find(c => c.pk && c.type === 'INTEGER' && table.primary.length === 1)
   if (identity && !['invitation_gate', 'settings'].includes(table.name)) {
-    const next = (await db.query('SELECT COALESCE(max(id), 0) + 1 AS n FROM ' + qualified(table))).rows[0].n
-    await db.query('ALTER TABLE ' + qualified(table) + ' ALTER COLUMN id RESTART WITH ' + BigInt(next))
+    const field = quote(identity.name)
+    const next = (await db.query('SELECT COALESCE(max(' + field + '), 0) + 1 AS n FROM ' + qualified(table))).rows[0].n
+    await db.query('ALTER TABLE ' + qualified(table) + ' ALTER COLUMN ' + field + ' RESTART WITH ' + BigInt(next))
   }
 }
 
@@ -116,7 +122,7 @@ async function insertRows(db, table) {
 // Deidentified orders, audit history and externally sourced item IDs are intentionally exempt.
 const links = {
   'main.accounts': [
-    'main.sessions.account', 'people.id', 'works.owner', 'feedback.owner', 'inbox.owner', 'emails.owner',
+    'main.sessions.account', 'main.member_numbers.account', 'people.id', 'works.owner', 'feedback.owner', 'inbox.owner', 'emails.owner',
     'consents.owner', 'profiles.owner', 'albums.owner', 'follows.follower', 'follows.target', 'badges.owner',
     'cases.owner', 'deletion_requests.owner', 'member_recovery.owner', 'profile_growth.owner',
     'staff_access.account', 'project_boards.owner', 'work_likes.owner', 'work_comments.owner',
@@ -143,6 +149,7 @@ async function verify(db, batch) {
         parent + ' p WHERE p.id = c.' + quote(field) + ')')
     }
   }
+  checks.push('SELECT 1 FROM main.accounts a WHERE NOT EXISTS (SELECT 1 FROM main.member_numbers m WHERE m.account = a.id)')
   checks.push('SELECT 1 FROM ops.deletion_secrets s WHERE NOT EXISTS (SELECT 1 FROM ops.deletion_requests r WHERE r.owner = s.owner)')
   // A section and a cover must belong to the same board, not merely exist.
   // PostgreSQL text equality is case-sensitive, matching SQLite IDs exactly.
@@ -174,7 +181,11 @@ export function importBatch(db, batch, injectOrphan = false) {
     const prior = (await db.query('SELECT digest FROM public.import_batch WHERE id=1')).rows[0]
     if (prior) assert.equal(prior.digest, batch.digest, 'Different batch requires a fresh target')
     else {
+      // ALTER TABLE holds its lock to commit and rolls back with the batch.
+      // Restore explicit, possibly non-contiguous UIDs instead of allocating twice.
+      await db.query('ALTER TABLE main.accounts DISABLE TRIGGER number_new_member')
       for (const table of batch.tables) await insertRows(db, table)
+      await db.query('ALTER TABLE main.accounts ENABLE TRIGGER number_new_member')
       await db.query('INSERT INTO public.import_batch VALUES (1,$1)', [batch.digest])
       if (injectOrphan) await db.query("UPDATE ops.editions SET id = 'orphan'")
     }
