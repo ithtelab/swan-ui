@@ -56,7 +56,7 @@ function normalize(value) {
 }
 export const keyFor = url => createHash('sha256').update(url).digest('hex')
 export function extractMedia(text) {
-  return [...new Set((text.match(address)||[]).map(normalize).filter(Boolean))]
+  return [...new Set((expandImageSheets(text).match(address)||[]).map(normalize).filter(Boolean))]
 }
 function assetBase() {
   const base = process.env.SWAN_ASSET_BASE
@@ -68,7 +68,7 @@ function assetBase() {
 
 // Resolve only the known, literal image sheet patterns from the archived demos.
 // Never evaluate authored code or use a partial URL as the image cache key.
-function expandImageSheets(html) {
+export function expandImageSheets(html) {
   if (!html.includes('2Fhf_')) return html
   const prefix = html.match(/const (?:P\s*=\s*|U\s*=\s*id\s*=>\s*)'(https:\/\/images\.higgs\.ai\/[^'\s<>]{1,320}2Fhf_)'/)?.[1]
   if (!prefix) return html

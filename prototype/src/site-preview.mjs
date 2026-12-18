@@ -6,6 +6,7 @@ import { build, transform } from 'esbuild'
 import { parse, serialize } from 'parse5'
 import { compile } from 'tailwindcss'
 import { Scanner } from '@tailwindcss/oxide'
+import { expandImageSheets } from './preview-assets.mjs'
 
 const require = createRequire(import.meta.url)
 const root = join(import.meta.dirname, '..')
@@ -294,7 +295,8 @@ function replaceMarquee(html) {
 }
 
 async function prepare(html) {
-  const doc = parse(replaceMarquee(html))
+  // Resolve known sheet references before bundling can rename their prefix.
+  const doc = parse(replaceMarquee(expandImageSheets(html)))
   const elements = find(doc)
   const head = elements.find(n=>n.tagName==='head')
   if (!head) return html
